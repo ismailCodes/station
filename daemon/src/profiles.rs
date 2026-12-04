@@ -32,43 +32,63 @@ pub struct ProfilePolicy {
     /// If `Some`, only profiles whose names match (case-insensitively) are accessible.
     /// Fail-closed: targets with unknown/unmapped profiles are denied when an allowlist is set.
     pub allow_profiles: Option<Vec<String>>,
+    /// If `Some`, profiles whose names match (case-insensitively) are blocked; all other named
+    /// profiles (including newly created ones) are allowed. Fail-closed on unknown/unmapped contexts.
+    pub deny_profiles: Option<Vec<String>>,
     /// Blocks cookie-dumping raw CDP methods (`Network.getAllCookies`, `Network.getCookies`, `Storage.getCookies`) by default.
     pub allow_cookie_cdp: bool,
 }
 
+fn parse_csv_list(csv: Option<&str>) -> Option<Vec<String>> {
+    csv.and_then(|raw| {
+        let items: Vec<String> = raw
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if items.is_empty() { None } else { Some(items) }
+    })
+}
+
 impl ProfilePolicy {
-    pub fn from_csv(csv: Option<&str>, allow_cookie_cdp: bool) -> Self {
-        let allow_profiles = csv.and_then(|raw| {
-            let items: Vec<String> = raw
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            if items.is_empty() {
-                None
-            } else {
-                Some(items)
-            }
-        });
+    pub fn from_lists(allow_csv: Option<&str>, deny_csv: Option<&str>, allow_cookie_cdp: bool) -> Self {
         Self {
-            allow_profiles,
+            allow_profiles: parse_csv_list(allow_csv),
+            deny_profiles: parse_csv_list(deny_csv),
             allow_cookie_cdp,
         }
     }
 
-    pub fn has_allowlist(&self) -> bool {
-        self.allow_profiles.is_some()
+    #[allow(dead_code)]
+    pub fn from_csv(csv: Option<&str>, allow_cookie_cdp: bool) -> Self {
+        Self::from_lists(csv, None, allow_cookie_cdp)
+    }
+
+    pub fn has_restrictions(&self) -> bool {
+        self.allow_profiles.is_some() || self.deny_profiles.is_some()
     }
 
     pub fn is_profile_allowed(&self, profile_name: Option<&str>) -> bool {
-        let Some(ref allowed) = self.allow_profiles else {
+        if !self.has_restrictions() {
             return true;
-        };
+        }
         let Some(name) = profile_name.map(|s| s.trim()).filter(|s| !s.is_empty()) else {
+            // Fail-closed: never allow unmapped/unknown contexts when any allow/deny rule is active.
             return false;
         };
+        if name.starts_with("context-") {
+            return false;
+        }
         let lower = name.to_ascii_lowercase();
-        allowed.iter().any(|a| a.to_ascii_lowercase() == lower)
+        if let Some(ref denied) = self.deny_profiles {
+            if denied.iter().any(|d| d.to_ascii_lowercase() == lower) {
+                return false;
+            }
+        }
+        if let Some(ref allowed) = self.allow_profiles {
+            return allowed.iter().any(|a| a.to_ascii_lowercase() == lower);
+        }
+        true
     }
 
     pub fn check_cdp_method(&self, method: &str) -> Result<(), String> {
@@ -422,12 +442,27 @@ mod tests {
     #[test]
     fn policy_allowlist_is_case_insensitive_and_fail_closed() {
         let pol = ProfilePolicy::from_csv(Some("Goodu Foodu, SM1"), false);
-        assert!(pol.has_allowlist());
+        assert!(pol.has_restrictions());
         assert!(pol.is_profile_allowed(Some("goodu foodu")));
         assert!(pol.is_profile_allowed(Some("SM1")));
         assert!(!pol.is_profile_allowed(Some("Personal_")));
         assert!(!pol.is_profile_allowed(Some("LLC")));
         assert!(!pol.is_profile_allowed(None));
+    }
+
+    #[test]
+    fn policy_denylist_blocks_listed_and_allows_new_profiles() {
+        let pol = ProfilePolicy::from_lists(None, Some("Personal_, Metastreet, LLC"), false);
+        assert!(pol.has_restrictions());
+        assert!(!pol.is_profile_allowed(Some("personal_")));
+        assert!(!pol.is_profile_allowed(Some("Metastreet")));
+        assert!(!pol.is_profile_allowed(Some("LLC")));
+        assert!(!pol.is_profile_allowed(None));
+        assert!(!pol.is_profile_allowed(Some("context-4D24201B")));
+        assert!(pol.is_profile_allowed(Some("SM1")));
+        assert!(pol.is_profile_allowed(Some("Jannah")));
+        assert!(pol.is_profile_allowed(Some("Goodu Foodu")));
+        assert!(pol.is_profile_allowed(Some("Brand New Profile")));
     }
 
     #[test]

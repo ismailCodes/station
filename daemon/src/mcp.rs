@@ -16,12 +16,18 @@ pub struct McpConfig {
     pub port: u16,
     pub auto_start: bool,
     pub profile_name: Option<String>,
+    pub browser: Option<String>,
+    pub allow_profiles: Option<String>,
+    pub deny_profiles: Option<String>,
 }
 
 struct StationHttp {
     port: u16,
     auto_start: bool,
     profile_name: Option<String>,
+    browser: Option<String>,
+    allow_profiles: Option<String>,
+    deny_profiles: Option<String>,
     client: reqwest::Client,
 }
 
@@ -36,6 +42,9 @@ impl StationHttp {
             port: cfg.port,
             auto_start: cfg.auto_start,
             profile_name: cfg.profile_name,
+            browser: cfg.browser,
+            allow_profiles: cfg.allow_profiles,
+            deny_profiles: cfg.deny_profiles,
             client,
         }
     }
@@ -70,11 +79,20 @@ impl StationHttp {
 
         let exe = std::env::current_exe().map_err(|e| format!("Cannot resolve station binary path: {}", e))?;
         let mut cmd = Command::new(exe);
-        cmd.arg("--port")
-            .arg(self.port.to_string())
-            .arg("--standard-window");
+        cmd.arg("--port").arg(self.port.to_string());
+        if let Some(ref br) = self.browser {
+            cmd.arg("--browser").arg(br);
+        } else {
+            cmd.arg("--standard-window");
+        }
         if let Some(ref prof) = self.profile_name {
             cmd.arg("--profile-name").arg(prof);
+        }
+        if let Some(ref allow) = self.allow_profiles {
+            cmd.arg("--allow-profiles").arg(allow);
+        }
+        if let Some(ref deny) = self.deny_profiles {
+            cmd.arg("--deny-profiles").arg(deny);
         }
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())

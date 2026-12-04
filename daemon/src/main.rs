@@ -33,6 +33,18 @@ enum CliSubcommand {
         /// Browser profile name when auto-starting
         #[arg(long)]
         profile_name: Option<String>,
+
+        /// Browser to use/attach when auto-starting (e.g. dia, chrome, brave, arc)
+        #[arg(long)]
+        browser: Option<String>,
+
+        /// Comma-separated profile allowlist when auto-starting
+        #[arg(long)]
+        allow_profiles: Option<String>,
+
+        /// Comma-separated profile denylist when auto-starting (e.g. "Personal_,Metastreet,LLC")
+        #[arg(long)]
+        deny_profiles: Option<String>,
     },
     /// Run health diagnostics on Chrome, CDP, auth token, tab pool, and MCP readiness
     Doctor {
@@ -148,6 +160,10 @@ struct Args {
     #[arg(long)]
     allow_profiles: Option<String>,
 
+    /// Comma-separated denylist of profile names (e.g. "Personal_,Metastreet,LLC"). Allows all other profiles including newly created ones. Also reads STATION_DENY_PROFILES.
+    #[arg(long)]
+    deny_profiles: Option<String>,
+
     /// Opt in to allow raw CDP cookie-reading methods (Network.getAllCookies, Storage.getCookies). Blocked by default.
     #[arg(long)]
     allow_cookie_cdp: bool,
@@ -262,11 +278,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
 
     // Subcommand: MCP stdio server (must never write banner/logs to stdout!)
-    if let Some(CliSubcommand::Mcp { auto_start, no_auto_start, profile_name }) = args.command {
+    if let Some(CliSubcommand::Mcp {
+        auto_start,
+        no_auto_start,
+        profile_name,
+        browser,
+        allow_profiles,
+        deny_profiles,
+    }) = args.command
+    {
         return mcp::run_stdio_server(mcp::McpConfig {
             port: args.port,
             auto_start: auto_start && !no_auto_start,
             profile_name: profile_name.or(args.profile_name),
+            browser: browser.or(args.browser),
+            allow_profiles: allow_profiles.or(args.allow_profiles),
+            deny_profiles: deny_profiles.or(args.deny_profiles),
         })
         .await;
     }
@@ -469,12 +496,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Security policy: optional profile allowlist + default-blocked cookie CDP methods
+    // Security policy: optional profile allowlist/denylist + default-blocked cookie CDP methods
     let allow_csv = args
         .allow_profiles
         .clone()
         .or_else(|| std::env::var("STATION_ALLOW_PROFILES").ok());
-    let policy = Arc::new(ProfilePolicy::from_csv(allow_csv.as_deref(), args.allow_cookie_cdp));
+    let deny_csv = args
+        .deny_profiles
+        .clone()
+        .or_else(|| std::env::var("STATION_DENY_PROFILES").ok());
+    let policy = Arc::new(ProfilePolicy::from_lists(
+        allow_csv.as_deref(),
+        deny_csv.as_deref(),
+        args.allow_cookie_cdp,
+    ));
 
     let is_dia_default_attach = args
         .browser
@@ -509,8 +544,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         if let Some(ref allowed) = policy.allow_profiles {
             println!("  {} Profile Allowlist: {}", "🛡".green(), allowed.join(", ").green().bold());
-        } else {
-            println!("  {} Profile Allowlist: {} (pass --allow-profiles to restrict)", "ℹ".yellow(), "ALL".yellow());
+        }
+        if let Some(ref denied) = policy.deny_profiles {
+            println!("  {} Profile Denylist:  {}", "🛡".red(), denied.join(", ").red().bold());
+        }
+        if !policy.has_restrictions() {
+            println!("  {} Profile Policy:    {} (pass --allow-profiles or --deny-profiles to restrict)", "ℹ".yellow(), "ALL".yellow());
         }
         println!("  \x1b[36mℹ\x1b[0m Connecting browser-level CDP WebSocket ({})...", info.ws_url);
         let browser_cdp = Arc::new(BrowserCdp::connect(info.ws_url).await?);

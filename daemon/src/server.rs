@@ -196,8 +196,8 @@ async fn resolve_browser_target(
     scoped.into_iter().next().ok_or_else(|| {
         let msg = if let Some(p) = req_profile {
             format!("No open page tabs found in profile '{}'.", p)
-        } else if state.policy.has_allowlist() {
-            "No open page tabs found in any allowed profile (check --allow-profiles or GET /profiles).".to_string()
+        } else if state.policy.has_restrictions() {
+            "No open page tabs found in any allowed profile (check --allow-profiles / --deny-profiles or GET /profiles).".to_string()
         } else {
             "No active browser tab found. Open a tab or use POST /tabs/new.".to_string()
         };
@@ -376,14 +376,14 @@ async fn create_tab_in_profile(
                         )
                     })?;
                 (found.browser_context_id.clone(), Some(found.name.clone()))
-            } else if state.policy.has_allowlist() {
+            } else if state.policy.has_restrictions() {
                 let first_allowed = profs
                     .iter()
                     .find(|pr| pr.allowed)
                     .ok_or_else(|| {
                         (
                             StatusCode::FORBIDDEN,
-                            "No allowed profile found (check --allow-profiles).".to_string(),
+                            "No allowed profile found (check --allow-profiles / --deny-profiles).".to_string(),
                         )
                     })?;
                 (first_allowed.browser_context_id.clone(), Some(first_allowed.name.clone()))
@@ -710,6 +710,7 @@ async fn profiles_handler(State(state): State<AppState>) -> impl IntoResponse {
                 "mode": mode,
                 "browser": browser_name,
                 "allow_profiles": state.policy.allow_profiles.as_ref(),
+                "deny_profiles": state.policy.deny_profiles.as_ref(),
                 "cookie_cdp_blocked": !state.policy.allow_cookie_cdp,
                 "profiles": profs,
                 "allowed_tab_count": allowed_tabs.len(),
@@ -786,6 +787,7 @@ async fn doctor_handler(State(state): State<AppState>) -> impl IntoResponse {
             "profiles": {
                 "count": profs.len(),
                 "allow_profiles": state.policy.allow_profiles.as_ref(),
+                "deny_profiles": state.policy.deny_profiles.as_ref(),
                 "cookie_cdp_blocked": !state.policy.allow_cookie_cdp,
             },
             "cdp": {
