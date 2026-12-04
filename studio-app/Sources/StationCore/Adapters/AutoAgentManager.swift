@@ -41,7 +41,7 @@ public final class AutoAgentManager: ObservableObject {
             title: "Rent & Housing Watcher",
             subtitle: "Avito, Mubawab & Facebook Groups -> scores districts, WhatsApp links & price drops.",
             iconName: "house",
-            goal: "script:~/Desktop/gemini-station-workspace/rent-finder/rent_watch.py",
+            goal: "script:\(MCPConfigurator.resolveWorkspacePath("rent-finder/rent_watch.py"))",
             defaultIntervalMinutes: 15
         ),
         AutoJobTemplate(
@@ -50,7 +50,7 @@ public final class AutoAgentManager: ObservableObject {
             title: "Multi-Board Job Hunter",
             subtitle: "Scans LinkedIn & Hacker News Jobs in background tabs, scores stack fit & salaries.",
             iconName: "briefcase",
-            goal: "script:~/Desktop/gemini-station-workspace/job-finder/job_watch.py",
+            goal: "script:\(MCPConfigurator.resolveWorkspacePath("job-finder/job_watch.py"))",
             defaultIntervalMinutes: 30
         ),
         AutoJobTemplate(
@@ -263,13 +263,14 @@ public final class AutoAgentManager: ObservableObject {
     }
 
     private func runExternalPythonScript(path: String) async -> (Bool, String) {
-        guard FileManager.default.fileExists(atPath: path) else {
-            return (false, "Script not found at \(path)")
+        let resolvedPath = path.hasPrefix("/") ? path : MCPConfigurator.resolveWorkspacePath(path)
+        guard FileManager.default.fileExists(atPath: resolvedPath) else {
+            return (false, "Script not found at \(resolvedPath)")
         }
         return await Task.detached {
             let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-            proc.arguments = [path]
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            proc.arguments = ["python3", resolvedPath]
             let pipe = Pipe()
             proc.standardOutput = pipe
             proc.standardError = pipe
@@ -454,8 +455,8 @@ public final class AutoAgentManager: ObservableObject {
 
         let (ok, preview) = await Task.detached { () -> (Bool, String) in
             let proc = Process()
-            proc.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-            proc.arguments = [scriptPath] + args
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            proc.arguments = ["python3", scriptPath] + args
 
             let pipe = Pipe()
             proc.standardOutput = pipe

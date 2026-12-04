@@ -36,7 +36,7 @@ class EvalResult(NamedTuple):
 class FastOpenCLIClient:
     def __init__(self, profile_id: str | None = None, session: str = "gemini", daemon_port: int = 19826):
         import os
-        self.profile_id = profile_id or os.environ.get("OPENCLI_PROFILE", "3u8czsjm")
+        self.profile_id = profile_id if profile_id is not None else os.environ.get("OPENCLI_PROFILE")
         self.session = session
         self.daemon_port = daemon_port
         self.daemon_url = f"http://127.0.0.1:{daemon_port}/command"
@@ -44,14 +44,16 @@ class FastOpenCLIClient:
     def eval_js_sync(self, javascript_code: str, timeout: int = 30000) -> EvalResult:
         """Synchronous HTTP evaluation using standard library urllib."""
         start = time.perf_counter()
-        payload = json.dumps({
+        body: dict[str, Any] = {
             "id": f"cmd_{int(time.time()*1000)}",
             "action": "exec",
             "code": javascript_code,
             "session": self.session,
-            "contextId": self.profile_id,
             "timeout": timeout,
-        }).encode("utf-8")
+        }
+        if self.profile_id:
+            body["contextId"] = self.profile_id
+        payload = json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
             self.daemon_url,
             data=payload,

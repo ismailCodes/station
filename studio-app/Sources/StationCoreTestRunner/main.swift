@@ -189,7 +189,7 @@ struct TestRunner {
         let info = await client.pingInfo()
         if info.ok {
             assertTest(info.latencyMs < 25.0, "Live Station ping latency is sub-25ms (\(String(format: "%.2f", info.latencyMs))ms)")
-            assertTest(info.arch == "rust-native-apple-silicon", "Daemon reports rust-native-apple-silicon architecture")
+            assertTest(info.arch?.hasPrefix("rust-native-") == true, "Daemon reports rust-native architecture (\(info.arch ?? "nil"))")
         } else {
             print("  \u{001B}[33mℹ\u{001B}[0m Daemon currently offline on 19826 (skipped live socket assertions)")
         }
@@ -241,10 +241,9 @@ struct TestRunner {
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let tempFindingsDB = tempDir.appendingPathComponent("findings.db").path
-        let store = FindingsStore(universalDBPath: tempFindingsDB)
+        let store = FindingsStore(universalDBPath: tempFindingsDB, rentFinderDir: tempDir.path)
 
-        let housingRows = store.items.filter { $0.category == .housing }
-        assertTest(housingRows.count >= 50, "Loaded live housing findings from rent-finder/seen.db (\(housingRows.count) rows)")
+        assertTest(store.items.isEmpty, "Fresh temporary FindingsStore starts empty")
 
         let addedJob1 = store.upsertUniversalFinding(
             category: .jobs,

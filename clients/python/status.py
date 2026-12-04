@@ -1,53 +1,42 @@
 #!/usr/bin/env python3
-"""status.py — Health and latency check across all Ultimate Toolbox subsystems."""
+"""status.py — Health and latency check for local Station and optional OpenCLI daemons."""
 
 import json
 import os
-import subprocess
-import sys
 import time
 from pathlib import Path
 import urllib.request
 import urllib.error
 
-TOOLBOX_ROOT = Path(__file__).resolve().parent.parent
+STATION_PORT = int(os.environ.get("STATION_PORT", "19826"))
 
-def check_gemini_station() -> dict:
-    token_file = Path.home() / ".flossi" / "station.token"
+
+def check_station() -> dict:
+    token_file = Path(os.environ.get("STATION_TOKEN_FILE", str(Path.home() / ".flossi" / "station.token")))
     token = token_file.read_text().strip() if token_file.exists() else ""
-    url = "http://127.0.0.1:19826/command"
-    payload = json.dumps({
-        "id": f"health_{int(time.time()*1000)}",
-        "action": "exec",
-        "code": "({ title: document.title, url: window.location.href })",
-        "session": "gemini",
-        "contextId": "4u89suza"
-    }).encode("utf-8")
+    url = f"http://127.0.0.1:{STATION_PORT}/status"
 
     t0 = time.time()
     try:
-        req = urllib.request.Request(url, data=payload, headers={
-            "Content-Type": "application/json",
-            "X-Station-Token": token
-        })
+        req = urllib.request.Request(url, headers={"X-Station-Token": token})
         with urllib.request.urlopen(req, timeout=2.0) as resp:
             data = json.loads(resp.read().decode())
             rtt = (time.time() - t0) * 1000.0
-            val = data.get("result", {}).get("value", {})
+            val = data.get("data") or {}
             return {
-                "name": "Gemini Station (Rust CDP)",
+                "name": "Station Daemon (Rust CDP)",
                 "status": "ONLINE 🟢",
-                "port": 19826,
+                "port": STATION_PORT,
                 "latency_ms": round(rtt, 2),
                 "title": val.get("title", "N/A"),
-                "url": val.get("url", "N/A")
+                "url": val.get("url", "N/A"),
             }
     except Exception as e:
         return {
-            "name": "Gemini Station (Rust CDP)",
+            "name": "Station Daemon (Rust CDP)",
             "status": "OFFLINE 🔴",
-            "port": 19826,
-            "error": str(e)
+            "port": STATION_PORT,
+            "error": str(e),
         }
 
 def check_opencli() -> dict:
@@ -63,34 +52,14 @@ def check_opencli() -> dict:
     except Exception:
         return {"name": "OpenCLI Daemon", "status": "STANDBY / OFFLINE ⚪", "port": 19825}
 
-def check_omniflow() -> dict:
-    try:
-        sys.path.insert(0, str(TOOLBOX_ROOT))
-        import omniflow
-        from omniflow import Pipe, AsyncPipe, Result
-        return {"name": "Omniflow Functional Media Toolkit", "status": "READY 🟢", "version": "1.1"}
-    except Exception as e:
-        return {"name": "Omniflow Functional Media Toolkit", "status": "ERROR 🔴", "error": str(e)}
-
-def check_security_vault() -> dict:
-    try:
-        sys.path.insert(0, str(TOOLBOX_ROOT / "security-vault"))
-        import vault
-        items = vault.list_()
-        return {"name": "macOS Keychain Security Vault", "status": f"ACTIVE 🟢 ({len(items)} accounts managed)"}
-    except Exception as e:
-        return {"name": "macOS Keychain Security Vault", "status": "ERROR 🔴", "error": str(e)}
-
 def main():
     print("=" * 68)
-    print(" ⚡ ULTIMATE TOOLBOX SUBSYSTEM TELEMETRY")
+    print(" ⚡ STATION SUBSYSTEM TELEMETRY")
     print("=" * 68)
 
     checks = [
-        check_gemini_station(),
+        check_station(),
         check_opencli(),
-        check_omniflow(),
-        check_security_vault()
     ]
 
     for c in checks:

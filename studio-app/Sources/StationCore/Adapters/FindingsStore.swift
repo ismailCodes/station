@@ -172,17 +172,12 @@ public final class FindingsStore: ObservableObject {
 
         if let customRent = rentFinderDir {
             self.rentFinderDir = customRent
+        } else if let envRent = ProcessInfo.processInfo.environment["STATION_RENT_FINDER_DIR"], !envRent.isEmpty {
+            self.rentFinderDir = envRent
+        } else if let workspaceRoot = MCPConfigurator.resolveWorkspaceRoot() {
+            self.rentFinderDir = (workspaceRoot as NSString).appendingPathComponent("rent-finder")
         } else {
-            let bundleWorkspace = URL(fileURLWithPath: Bundle.main.bundlePath)
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .deletingLastPathComponent()
-                .appendingPathComponent("rent-finder")
-                .path
-            let desktopWorkspace = (home as NSString).appendingPathComponent("Desktop/gemini-station-workspace/rent-finder")
-            self.rentFinderDir = FileManager.default.fileExists(atPath: (bundleWorkspace as NSString).appendingPathComponent("seen.db"))
-                ? bundleWorkspace
-                : desktopWorkspace
+            self.rentFinderDir = (home as NSString).appendingPathComponent(".flossi/rent-finder")
         }
 
         ensureUniversalSchema()

@@ -19,11 +19,13 @@ echo "=== 1. Building Rust station daemon & MCP binary (v${VERSION}) ==="
 
 echo "=== 2. Building Swift 6 StationStudio binary ==="
 (cd "${STUDIO_DIR}" && swift build -c release)
+SWIFT_BIN_DIR="$(cd "${STUDIO_DIR}" && swift build -c release --show-bin-path)"
+ARCH="$(uname -m)"
 
 rm -rf "${APP_DIR}"
 mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}" "${RELEASES_DIR}"
 
-cp "${STUDIO_DIR}/.build/arm64-apple-macosx/release/StationStudio" "${MACOS_DIR}/StationStudio"
+cp "${SWIFT_BIN_DIR}/StationStudio" "${MACOS_DIR}/StationStudio"
 cp "${DAEMON_DIR}/target/release/station" "${MACOS_DIR}/station"
 chmod +x "${MACOS_DIR}/StationStudio" "${MACOS_DIR}/station"
 
@@ -143,9 +145,9 @@ echo "=== 4. Ad-hoc signing self-contained app bundle ==="
 codesign --force --deep --sign - "${APP_DIR}"
 
 echo "=== 5. Building downloadable DMG, ZIP & CLI TAR.GZ in ${RELEASES_DIR} ==="
-DMG_NAME="Station-Studio-v${VERSION}-macOS-arm64.dmg"
-ZIP_NAME="Station-Studio-v${VERSION}-macOS-arm64.zip"
-CLI_TAR="station-cli-v${VERSION}-macos-arm64.tar.gz"
+DMG_NAME="Station-Studio-v${VERSION}-macOS-${ARCH}.dmg"
+ZIP_NAME="Station-Studio-v${VERSION}-macOS-${ARCH}.zip"
+CLI_TAR="station-cli-v${VERSION}-macos-${ARCH}.tar.gz"
 
 rm -f "${RELEASES_DIR}/${DMG_NAME}" "${RELEASES_DIR}/${ZIP_NAME}" "${RELEASES_DIR}/${CLI_TAR}"
 

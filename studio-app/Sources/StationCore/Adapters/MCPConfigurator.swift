@@ -79,7 +79,45 @@ public struct MCPPromptSpec: Identifiable, Sendable, Equatable {
 public struct MCPConfigurator: Sendable {
     public init() {}
 
-    /// Finds the compiled `station` Rust binary across workspace, user bin, and Homebrew paths.
+    /// Locates the `station` repository root if running from or near a local checkout.
+    /// Honors `STATION_WORKSPACE`, then walks up from `Bundle.main.bundlePath` and the current directory.
+    public static func resolveWorkspaceRoot() -> String? {
+        let fm = FileManager.default
+        if let envRoot = ProcessInfo.processInfo.environment["STATION_WORKSPACE"],
+           !envRoot.isEmpty,
+           fm.fileExists(atPath: envRoot) {
+            return envRoot
+        }
+
+        let starts = [
+            URL(fileURLWithPath: Bundle.main.bundlePath),
+            URL(fileURLWithPath: fm.currentDirectoryPath),
+        ]
+        for start in starts {
+            var dir = start
+            for _ in 0..<6 {
+                let cargoToml = dir.appendingPathComponent("daemon/Cargo.toml").path
+                let rentFinder = dir.appendingPathComponent("rent-finder").path
+                if fm.fileExists(atPath: cargoToml) || fm.fileExists(atPath: rentFinder) {
+                    return dir.path
+                }
+                let parent = dir.deletingLastPathComponent()
+                if parent.path == dir.path { break }
+                dir = parent
+            }
+        }
+        return nil
+    }
+
+    /// Resolves a relative path inside the repository checkout (or returns the relative path if outside a checkout).
+    public static func resolveWorkspacePath(_ relativePath: String) -> String {
+        if let root = resolveWorkspaceRoot() {
+            return (root as NSString).appendingPathComponent(relativePath)
+        }
+        return relativePath
+    }
+
+    /// Finds the compiled `station` Rust binary across app bundle, workspace checkout, user bin, and Homebrew paths.
     public static func resolveStationBinary(customOverride: String? = nil) -> String {
         if let override = customOverride, !override.isEmpty, FileManager.default.isExecutableFile(atPath: override) {
             return override
@@ -94,28 +132,23 @@ public struct MCPConfigurator: Sendable {
         let bundledBinary = URL(fileURLWithPath: Bundle.main.bundlePath)
             .appendingPathComponent("Contents/MacOS/station")
             .path
-        // 2. Relative to app bundle when running from studio-app/dist inside workspace
-        let bundleSibling = URL(fileURLWithPath: Bundle.main.bundlePath)
-            .deletingLastPathComponent() // dist
-            .deletingLastPathComponent() // studio-app
-            .deletingLastPathComponent() // workspace root
-            .appendingPathComponent("daemon/target/release/station")
-            .path
 
-        let candidates = [
-            bundledBinary,
-            bundleSibling,
-            (home as NSString).appendingPathComponent("Desktop/gemini-station-workspace/daemon/target/release/station"),
+        var candidates: [String] = [bundledBinary]
+        // 2. Local Cargo release build inside the repo checkout (if running from a checkout)
+        if let workspaceRoot = resolveWorkspaceRoot() {
+            candidates.append((workspaceRoot as NSString).appendingPathComponent("daemon/target/release/station"))
+        }
+        candidates.append(contentsOf: [
             (home as NSString).appendingPathComponent(".local/bin/station"),
             (home as NSString).appendingPathComponent(".cargo/bin/station"),
             "/opt/homebrew/bin/station",
             "/usr/local/bin/station",
-        ]
+        ])
 
         for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
             return path
         }
-        return candidates[1]
+        return candidates.count > 1 ? candidates[1] : bundledBinary
     }
 
     public static func serverJSONSnippet(binaryPath: String, profileName: String? = nil) -> String {

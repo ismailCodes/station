@@ -13,6 +13,7 @@ Compares:
 import asyncio
 import json
 import os
+import platform
 import statistics
 import subprocess
 import sys
@@ -62,7 +63,7 @@ def benchmark_rust_station(iterations=100):
 
     return {
         "engine": "Flossi Gemini Station (Rust + Tokio CDP)",
-        "tech": "Rust (M3 Pro Native ARM64) + Tokio-Tungstenite + Axum",
+        "tech": f"Rust ({platform.machine()}) + Tokio-Tungstenite + Axum",
         "iterations": iterations,
         "client_rtt": summarize(latencies_client),
         "internal_cdp_rtt": summarize(latencies_internal) if latencies_internal else None,
@@ -213,10 +214,9 @@ async def main():
     full_report = {
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime()),
         "machine": {
-            "os": "macOS (Darwin)",
-            "cpu": "Apple M3 Pro (ARM64)",
-            "rust_version": "1.95.0",
-            "chrome_engine": "Google Chrome 155.0 (App Mode)"
+            "os": f"{platform.system()} ({platform.release()})",
+            "cpu": platform.processor() or platform.machine(),
+            "arch": platform.machine(),
         },
         "benchmarks": {
             "rust_gemini_station": rust_bench,

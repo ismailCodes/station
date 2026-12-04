@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 import uuid
@@ -45,12 +46,12 @@ class FastOpenCLIClient:
     def __init__(
         self,
         daemon_url: str = "http://127.0.0.1:19826",
-        profile_id: str = "4u89suza",
+        profile_id: str | None = None,
         session: str = "gemini",
         default_timeout: float = 30.0,
     ):
         self.daemon_url = daemon_url.rstrip("/")
-        self.profile_id = profile_id
+        self.profile_id = profile_id if profile_id is not None else os.environ.get("OPENCLI_PROFILE")
         self.session = session
         self.default_timeout = default_timeout
         self._client: httpx.AsyncClient | None = None
@@ -74,14 +75,15 @@ class FastOpenCLIClient:
         """Evaluates arbitrary JavaScript in the browser context via direct HTTP RPC (20-30ms)."""
         client = await self._get_client()
         cmd_id = f"cmd_{int(time.time()*1000)}_{uuid.uuid4().hex[:6]}"
-        payload = {
+        payload: dict[str, Any] = {
             "id": cmd_id,
             "action": "exec",
             "code": expression,
             "session": self.session,
-            "contextId": self.profile_id,
             "timeout": int((timeout or self.default_timeout) * 1000),  # station takes ms
         }
+        if self.profile_id:
+            payload["contextId"] = self.profile_id
 
         start = time.perf_counter()
         try:
