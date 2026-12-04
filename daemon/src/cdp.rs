@@ -8,6 +8,8 @@ use tokio::sync::{mpsc, oneshot, Mutex};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::browser::{ChromeTarget, ChromeVersion};
+
 pub struct CdpClient {
     next_id: AtomicU64,
     cmd_tx: mpsc::Sender<(Value, oneshot::Sender<Result<Value, String>>)>,
@@ -382,6 +384,321 @@ pub fn extract_eval_result(resp: &Value) -> Result<Value, String> {
     }
 
     Ok(Value::Null)
+}
+
+/// Browser-level CDP WebSocket multiplexer (`DevToolsActivePort` / Chromium 136+ / Dia).
+/// Uses a SINGLE persistent browser WebSocket and `Target.attachToTarget({ flatten: true })`
+/// to drive tabs across multiple profiles (`browserContextId`) with one approval prompt.
+pub struct BrowserCdp {
+    next_id: AtomicU64,
+    cmd_tx: mpsc::Sender<(Value, oneshot::Sender<Result<Value, String>>)>,
+    sessions: Mutex<HashMap<String, String>>,
+    alive: Arc<AtomicBool>,
+}
+
+impl BrowserCdp {
+    pub async fn connect(ws_url: String) -> Result<Self, String> {
+        let (ws_stream, _) = connect_async(&ws_url)
+            .await
+            .map_err(|e| format!("Failed to connect to browser CDP WebSocket {}: {}", ws_url, e))?;
+
+        let (cmd_tx, mut cmd_rx) = mpsc::channel::<(Value, oneshot::Sender<Result<Value, String>>)>(128);
+        let alive = Arc::new(AtomicBool::new(true));
+        let alive_bg = Arc::clone(&alive);
+
+        tokio::spawn(async move {
+            let pending: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>> =
+                Arc::new(Mutex::new(HashMap::new()));
+            let (mut write, mut read) = ws_stream.split();
+            let pending_for_read = Arc::clone(&pending);
+
+            let mut reader_handle = tokio::spawn(async move {
+                while let Some(msg_res) = read.next().await {
+                    match msg_res {
+                        Ok(Message::Text(text)) => {
+                            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                                if let Some(id) = v.get("id").and_then(|i| i.as_u64()) {
+                                    let mut map = pending_for_read.lock().await;
+                                    if let Some(tx) = map.remove(&id) {
+                                        let _ = tx.send(Ok(v));
+                                    }
+                                }
+                            }
+                        }
+                        Ok(Message::Close(_)) | Err(_) => break,
+                        _ => {}
+                    }
+                }
+            });
+
+            loop {
+                tokio::select! {
+                    maybe_cmd = cmd_rx.recv() => {
+                        match maybe_cmd {
+                            Some((msg, resp_tx)) => {
+                                let id = msg.get("id").and_then(|i| i.as_u64()).unwrap_or(0);
+                                {
+                                    let mut map = pending.lock().await;
+                                    map.insert(id, resp_tx);
+                                }
+                                if let Err(e) = write.send(Message::Text(msg.to_string())).await {
+                                    let mut map = pending.lock().await;
+                                    if let Some(tx) = map.remove(&id) {
+                                        let _ = tx.send(Err(format!("{}: {}", NOT_SENT, e)));
+                                    }
+                                    break;
+                                }
+                            }
+                            None => break,
+                        }
+                    }
+                    _ = &mut reader_handle => break,
+                }
+            }
+
+            alive_bg.store(false, Ordering::Relaxed);
+            reader_handle.abort();
+            for (_, tx) in pending.lock().await.drain() {
+                let _ = tx.send(Err("Browser CDP WebSocket closed before a reply".to_string()));
+            }
+        });
+
+        Ok(Self {
+            next_id: AtomicU64::new(1),
+            cmd_tx,
+            sessions: Mutex::new(HashMap::new()),
+            alive,
+        })
+    }
+
+    pub fn is_alive(&self) -> bool {
+        self.alive.load(Ordering::Relaxed)
+    }
+
+    pub async fn session_count(&self) -> usize {
+        self.sessions.lock().await.len()
+    }
+
+    async fn send_frame(
+        &self,
+        session_id: Option<&str>,
+        method: &str,
+        params: Value,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
+        let mut req = json!({
+            "id": id,
+            "method": method,
+            "params": params,
+        });
+        if let Some(sid) = session_id {
+            req["sessionId"] = json!(sid);
+        }
+
+        let (tx, rx) = oneshot::channel();
+        let exchange = async {
+            self.cmd_tx
+                .send((req, tx))
+                .await
+                .map_err(|e| format!("Failed to dispatch browser CDP command: {}", e))?;
+            rx.await.map_err(|_| "Browser CDP channel dropped".to_string())?
+        };
+        tokio::time::timeout(Duration::from_millis(timeout_ms), exchange)
+            .await
+            .unwrap_or_else(|_| Err(format!("Browser CDP command '{}' timed out after {}ms", method, timeout_ms)))
+    }
+
+    pub async fn send_browser_command(
+        &self,
+        method: &str,
+        params: Value,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        self.send_frame(None, method, params, timeout_ms).await
+    }
+
+    async fn session_for_target(&self, target_id: &str) -> Result<String, String> {
+        if let Some(sid) = self.sessions.lock().await.get(target_id).cloned() {
+            return Ok(sid);
+        }
+        let resp = self
+            .send_browser_command(
+                "Target.attachToTarget",
+                json!({ "targetId": target_id, "flatten": true }),
+                5000,
+            )
+            .await?;
+        if let Some(err) = resp.get("error") {
+            let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("Failed to attach to target");
+            return Err(msg.to_string());
+        }
+        let sid = resp
+            .get("result")
+            .and_then(|r| r.get("sessionId"))
+            .and_then(|s| s.as_str())
+            .ok_or_else(|| "Missing sessionId in Target.attachToTarget response".to_string())?
+            .to_string();
+        self.sessions.lock().await.insert(target_id.to_string(), sid.clone());
+        Ok(sid)
+    }
+
+    pub async fn send_session_command(
+        &self,
+        target_id: &str,
+        method: &str,
+        params: Value,
+        timeout_ms: u64,
+    ) -> Result<Value, String> {
+        let sid = self.session_for_target(target_id).await?;
+        let resp = self.send_frame(Some(&sid), method, params.clone(), timeout_ms).await?;
+        if let Some(err_msg) = resp.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
+            if err_msg.contains("Session with given id not found") || err_msg.contains("No target with given id") {
+                self.sessions.lock().await.remove(target_id);
+                let fresh_sid = self.session_for_target(target_id).await?;
+                return self.send_frame(Some(&fresh_sid), method, params, timeout_ms).await;
+            }
+        }
+        Ok(resp)
+    }
+
+    pub async fn eval_js(&self, target_id: &str, code: &str, timeout_ms: u64) -> Result<Value, String> {
+        let params = json!({
+            "expression": code,
+            "returnByValue": true,
+            "awaitPromise": true,
+            "userGesture": true,
+        });
+        let resp = self.send_session_command(target_id, "Runtime.evaluate", params, timeout_ms).await?;
+        extract_eval_result(&resp)
+    }
+
+    pub async fn navigate(&self, target_id: &str, url: &str) -> Result<Value, String> {
+        if !url.trim().to_ascii_lowercase().starts_with("http") {
+            return Err("Only http(s) URLs are allowed".to_string());
+        }
+        let escaped = serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_string());
+        let js = format!("window.location.href = {}; 'navigating'", escaped);
+        self.eval_js(target_id, &js, 10000).await
+    }
+
+    pub async fn capture_screenshot_opts(
+        &self,
+        target_id: &str,
+        format: &str,
+        full_page: bool,
+    ) -> Result<String, String> {
+        let fmt = match format.to_ascii_lowercase().as_str() {
+            "jpg" | "jpeg" => "jpeg",
+            "webp" => "webp",
+            _ => "png",
+        };
+        let mut params = json!({
+            "format": fmt,
+            "fromSurface": true,
+            "captureBeyondViewport": full_page,
+        });
+        if fmt != "png" {
+            params["quality"] = json!(85);
+        }
+        let resp = self.send_session_command(target_id, "Page.captureScreenshot", params, 15000).await?;
+        if let Some(data) = resp.get("result").and_then(|r| r.get("data")).and_then(|d| d.as_str()) {
+            Ok(data.to_string())
+        } else if let Some(err) = resp.get("error").and_then(|e| e.get("message")).and_then(|m| m.as_str()) {
+            Err(err.to_string())
+        } else {
+            Err("Failed to capture screenshot data from CDP".to_string())
+        }
+    }
+
+    pub async fn version_info(&self) -> Result<ChromeVersion, String> {
+        let resp = self.send_browser_command("Browser.getVersion", json!({}), 3000).await?;
+        let res = resp.get("result").ok_or_else(|| "Missing result in Browser.getVersion".to_string())?;
+        Ok(ChromeVersion {
+            browser: res.get("product").and_then(|v| v.as_str()).unwrap_or("Chromium").to_string(),
+            protocol_version: res.get("protocolVersion").and_then(|v| v.as_str()).unwrap_or("1.3").to_string(),
+            web_socket_debugger_url: None,
+        })
+    }
+
+    pub async fn get_all_targets(&self) -> Result<Vec<ChromeTarget>, String> {
+        let resp = self.send_browser_command("Target.getTargets", json!({}), 5000).await?;
+        if let Some(err) = resp.get("error") {
+            let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("Target.getTargets failed");
+            return Err(msg.to_string());
+        }
+        let infos = resp
+            .get("result")
+            .and_then(|r| r.get("targetInfos"))
+            .and_then(|a| a.as_array())
+            .ok_or_else(|| "Missing targetInfos in Target.getTargets".to_string())?;
+
+        let mut out = Vec::new();
+        for info in infos {
+            if info.get("type").and_then(|v| v.as_str()) != Some("page") {
+                continue;
+            }
+            let Some(id) = info.get("targetId").and_then(|v| v.as_str()) else { continue };
+            out.push(ChromeTarget {
+                id: id.to_string(),
+                title: info.get("title").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                target_type: "page".to_string(),
+                url: info.get("url").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                websocket_debugger_url: None,
+                browser_context_id: info.get("browserContextId").and_then(|v| v.as_str()).map(String::from),
+                profile: None,
+            });
+        }
+        Ok(out)
+    }
+
+    pub async fn create_tab(
+        &self,
+        url: &str,
+        background: bool,
+        browser_context_id: Option<&str>,
+    ) -> Result<ChromeTarget, String> {
+        let mut params = json!({
+            "url": url,
+            "background": background,
+        });
+        if let Some(ctx) = browser_context_id.filter(|s| !s.trim().is_empty()) {
+            params["browserContextId"] = json!(ctx);
+        }
+        let resp = self.send_browser_command("Target.createTarget", params, 5000).await?;
+        if let Some(err) = resp.get("error") {
+            let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("Target.createTarget failed");
+            return Err(msg.to_string());
+        }
+        let tid = resp
+            .get("result")
+            .and_then(|r| r.get("targetId"))
+            .and_then(|s| s.as_str())
+            .ok_or_else(|| "Missing targetId in Target.createTarget response".to_string())?
+            .to_string();
+        Ok(ChromeTarget {
+            id: tid,
+            title: String::new(),
+            target_type: "page".to_string(),
+            url: url.to_string(),
+            websocket_debugger_url: None,
+            browser_context_id: browser_context_id.map(String::from),
+            profile: None,
+        })
+    }
+
+    pub async fn activate_tab(&self, target_id: &str) -> Result<(), String> {
+        self.send_browser_command("Target.activateTarget", json!({ "targetId": target_id }), 3000)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn close_tab(&self, target_id: &str) -> Result<(), String> {
+        self.sessions.lock().await.remove(target_id);
+        self.send_browser_command("Target.closeTarget", json!({ "targetId": target_id }), 3000)
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]

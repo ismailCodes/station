@@ -169,6 +169,7 @@ pub struct ActParams {
     pub value: Option<String>,
     pub session: Option<String>,
     pub target_id: Option<String>,
+    pub profile: Option<String>,
 }
 
 /// Builds React/Vue/Angular-safe DOM interaction JS for `/act`.
@@ -562,6 +563,7 @@ mod tests {
                 value: Some("Staff {Rust} & \"AI\" {{Eng}}".into()),
                 session: None,
                 target_id: None,
+                profile: None,
             })
         );
         assert_eq!(
@@ -572,6 +574,7 @@ mod tests {
                 value: Some("".into()),
                 session: None,
                 target_id: None,
+                profile: None,
             })
         );
         assert_eq!(parsed["read_default"].as_str().unwrap(), build_read_js(40_000));

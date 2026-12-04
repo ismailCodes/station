@@ -3,6 +3,7 @@ mod cdp;
 mod dom;
 mod gemini;
 mod mcp;
+mod profiles;
 mod server;
 
 use std::path::PathBuf;
@@ -13,8 +14,9 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
 use crate::browser::BrowserManager;
-use crate::cdp::{CdpClient, CdpTabPool};
-use crate::server::{create_router, AppState};
+use crate::cdp::{BrowserCdp, CdpClient, CdpTabPool};
+use crate::profiles::ProfilePolicy;
+use crate::server::{create_router, AppState, CdpBackend};
 
 #[derive(Subcommand, Debug, Clone)]
 enum CliSubcommand {
@@ -38,6 +40,12 @@ enum CliSubcommand {
         #[arg(long)]
         json: bool,
     },
+    /// List discovered browser profiles, tab counts, and allowlist policy
+    Profiles {
+        /// Output raw JSON instead of human-readable table
+        #[arg(long)]
+        json: bool,
+    },
     /// Print the compact interactive @e1..@eN DOM snapshot of a tab
     Snapshot {
         /// Optional session alias or host (e.g. linkedin, github)
@@ -46,6 +54,9 @@ enum CliSubcommand {
         /// Optional exact tab target_id
         #[arg(long)]
         target_id: Option<String>,
+        /// Optional browser profile name (e.g. "Goodu Foodu", "Metastreet")
+        #[arg(long)]
+        profile: Option<String>,
         /// Only include elements currently visible in the viewport
         #[arg(long)]
         viewport_only: bool,
@@ -60,6 +71,9 @@ enum CliSubcommand {
         /// Optional exact tab target_id
         #[arg(long)]
         target_id: Option<String>,
+        /// Optional browser profile name (opens ephemeral background tab in this profile when url is set)
+        #[arg(long)]
+        profile: Option<String>,
     },
     /// Interact with an element by @eN snapshot ref or CSS selector (click, fill, press, select, scroll)
     Act {
@@ -75,6 +89,9 @@ enum CliSubcommand {
         /// Optional exact tab target_id
         #[arg(long)]
         target_id: Option<String>,
+        /// Optional browser profile name
+        #[arg(long)]
+        profile: Option<String>,
     },
 }
 
@@ -114,6 +131,26 @@ struct Args {
     /// Custom persistent browser profile directory path
     #[arg(long)]
     profile_dir: Option<PathBuf>,
+
+    /// Browser to use or attach to: chrome | dia | brave | arc | chromium
+    #[arg(long)]
+    browser: Option<String>,
+
+    /// Attach to a live browser via DevToolsActivePort (Chromium 136+ / Dia `chrome://inspect/#remote-debugging`)
+    #[arg(long)]
+    attach: bool,
+
+    /// Explicit path to a Chromium DevToolsActivePort file (implies --attach)
+    #[arg(long)]
+    devtools_active_port: Option<PathBuf>,
+
+    /// Comma-separated allowlist of profile names (e.g. "Goodu Foodu,SM1"). Blocks all other profiles. Also reads STATION_ALLOW_PROFILES.
+    #[arg(long)]
+    allow_profiles: Option<String>,
+
+    /// Opt in to allow raw CDP cookie-reading methods (Network.getAllCookies, Storage.getCookies). Blocked by default.
+    #[arg(long)]
+    allow_cookie_cdp: bool,
 
     /// Connect to existing Chrome without spawning a new window
     #[arg(long)]
@@ -246,12 +283,42 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             CliSubcommand::Doctor { json: as_json } => {
                 return run_cli_doctor(&client, args.port, &token, as_json).await;
             }
-            CliSubcommand::Snapshot { session, target_id, viewport_only } => {
+            CliSubcommand::Profiles { json: as_json } => {
+                let endpoint = format!("http://127.0.0.1:{}/profiles", args.port);
+                let resp: Value = client
+                    .get(&endpoint)
+                    .header(server::TOKEN_HEADER, &token)
+                    .send()
+                    .await?
+                    .json()
+                    .await?;
+                if as_json {
+                    println!("{}", serde_json::to_string_pretty(&resp)?);
+                } else if let Some(profs) = resp.get("profiles").and_then(|p| p.as_array()) {
+                    let browser = resp.get("browser").and_then(|s| s.as_str()).unwrap_or("browser");
+                    let mode = resp.get("mode").and_then(|s| s.as_str()).unwrap_or("cdp");
+                    println!("\n  {} ({} · {})\n", "Station Profiles".bold(), browser, mode);
+                    for p in profs {
+                        let name = p.get("name").and_then(|s| s.as_str()).unwrap_or("?");
+                        let tabs = p.get("tab_count").and_then(|n| n.as_u64()).unwrap_or(0);
+                        let allowed = p.get("allowed").and_then(|b| b.as_bool()).unwrap_or(true);
+                        let active = p.get("active").and_then(|b| b.as_bool()).unwrap_or(false);
+                        let badge = if allowed { "ALLOWED".green() } else { "BLOCKED".red() };
+                        let star = if active { " ★" } else { "" };
+                        println!("  • {:<20} [{}] {:>2} tab(s){}", name, badge, tabs, star);
+                    }
+                    println!();
+                } else {
+                    println!("{}", serde_json::to_string_pretty(&resp)?);
+                }
+                return Ok(());
+            }
+            CliSubcommand::Snapshot { session, target_id, profile, viewport_only } => {
                 let endpoint = format!("http://127.0.0.1:{}/snapshot", args.port);
                 let resp: Value = client
                     .post(&endpoint)
                     .header(server::TOKEN_HEADER, &token)
-                    .json(&json!({ "session": session, "target_id": target_id, "viewport_only": viewport_only }))
+                    .json(&json!({ "session": session, "target_id": target_id, "profile": profile, "viewport_only": viewport_only }))
                     .send()
                     .await?
                     .json()
@@ -263,12 +330,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 return Ok(());
             }
-            CliSubcommand::Read { url, session, target_id } => {
+            CliSubcommand::Read { url, session, target_id, profile } => {
                 let endpoint = format!("http://127.0.0.1:{}/read", args.port);
                 let resp: Value = client
                     .post(&endpoint)
                     .header(server::TOKEN_HEADER, &token)
-                    .json(&json!({ "url": url, "session": session, "target_id": target_id }))
+                    .json(&json!({ "url": url, "session": session, "target_id": target_id, "profile": profile }))
                     .send()
                     .await?
                     .json()
@@ -280,7 +347,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 return Ok(());
             }
-            CliSubcommand::Act { action, target, value, session, target_id } => {
+            CliSubcommand::Act { action, target, value, session, target_id, profile } => {
                 let endpoint = format!("http://127.0.0.1:{}/act", args.port);
                 let resp: Value = client
                     .post(&endpoint)
@@ -291,6 +358,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "value": value,
                         "session": session,
                         "target_id": target_id,
+                        "profile": profile,
                     }))
                     .send()
                     .await?
@@ -401,6 +469,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // Security policy: optional profile allowlist + default-blocked cookie CDP methods
+    let allow_csv = args
+        .allow_profiles
+        .clone()
+        .or_else(|| std::env::var("STATION_ALLOW_PROFILES").ok());
+    let policy = Arc::new(ProfilePolicy::from_csv(allow_csv.as_deref(), args.allow_cookie_cdp));
+
+    let is_dia_default_attach = args
+        .browser
+        .as_deref()
+        .is_some_and(|b| b.eq_ignore_ascii_case("dia"))
+        && args.profile_dir.is_none()
+        && args.profile_name.is_none();
+    let use_attach_mode = args.attach || args.devtools_active_port.is_some() || is_dia_default_attach;
+
     // --gemini only fills in what the caller left out.
     let start_url = args.url.unwrap_or_else(|| if args.gemini { gemini::URL } else { "about:blank" }.to_string());
     let flossi = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string())).join(".flossi");
@@ -411,49 +494,99 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         (None, None) => flossi.join("profiles").join("default"),
     };
 
-    let mut browser_mgr = BrowserManager::new(args.cdp_port, profile_dir, start_url.clone(), args.standard_window);
-
-    let profile_display = browser_mgr.profile_dir.display().to_string();
-    print_banner(args.port, args.cdp_port, &start_url, &profile_display);
-
-    // 1. Launch or attach to Chrome
-    if !args.no_browser {
-        if let Err(e) = browser_mgr.ensure_browser_running().await {
-            eprintln!("  {} {}", "✖ Browser Launch Error:".red().bold(), e);
-            eprintln!("  {} Trying to proceed with existing CDP connection...", "ℹ".yellow());
+    let (backend, browser_mgr, main_host) = if use_attach_mode {
+        let info = profiles::discover_active_port(
+            args.browser.as_deref(),
+            args.devtools_active_port.as_deref(),
+        )?;
+        let browser_mgr = BrowserManager::new(info.port, profile_dir.clone(), start_url.clone(), args.standard_window)
+            .with_browser_hint(Some(info.browser.clone()));
+        print_banner(
+            args.port,
+            info.port,
+            &format!("attached:{}", info.browser),
+            &info.file_path.display().to_string(),
+        );
+        if let Some(ref allowed) = policy.allow_profiles {
+            println!("  {} Profile Allowlist: {}", "🛡".green(), allowed.join(", ").green().bold());
+        } else {
+            println!("  {} Profile Allowlist: {} (pass --allow-profiles to restrict)", "ℹ".yellow(), "ALL".yellow());
         }
-    }
-
-    // 2. Discover page target
-    println!("  \x1b[36mℹ\x1b[0m Resolving Target on CDP port {}...", args.cdp_port);
-    let target = match browser_mgr.resolve_target(None, Some(&url_host(&start_url))).await {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("  {} {}", "✖ Target Error:".red(), e);
-            eprintln!("  {} Please ensure Chrome is open with your website loaded.", "ℹ".yellow());
-            return Ok(());
+        println!("  \x1b[36mℹ\x1b[0m Connecting browser-level CDP WebSocket ({})...", info.ws_url);
+        let browser_cdp = Arc::new(BrowserCdp::connect(info.ws_url).await?);
+        if let Ok(ver) = browser_cdp.version_info().await {
+            println!("  {} Connected Browser: {} (protocol {})", "✔".green(), ver.browser.bold(), ver.protocol_version);
         }
+        let targets = browser_cdp.get_all_targets().await.unwrap_or_default();
+        if info.browser == "dia" {
+            let jxa = profiles::query_dia_profiles_jxa().unwrap_or_default();
+            let (profs, _) = profiles::map_contexts_to_profiles(&targets, &jxa, &policy);
+            println!("  {} Discovered {} Dia profile(s) across {} page tab(s):", "✔".green(), profs.len(), targets.len());
+            for p in &profs {
+                let badge = if p.allowed { "allowed".green() } else { "blocked".red() };
+                println!("     - {:<18} [{}] ({} tab(s))", p.name, badge, p.tab_count);
+            }
+        } else {
+            println!("  {} Discovered {} open page tab(s)", "✔".green(), targets.len());
+        }
+        let backend = CdpBackend::Browser {
+            browser: browser_cdp,
+            browser_name: info.browser.into(),
+        };
+        let host = if start_url == "about:blank" { String::new() } else { url_host(&start_url) };
+        (backend, browser_mgr, host)
+    } else {
+        let mut browser_mgr = BrowserManager::new(args.cdp_port, profile_dir, start_url.clone(), args.standard_window)
+            .with_browser_hint(args.browser.clone());
+
+        let profile_display = browser_mgr.profile_dir.display().to_string();
+        print_banner(args.port, args.cdp_port, &start_url, &profile_display);
+
+        // 1. Launch or attach to Chrome
+        if !args.no_browser {
+            if let Err(e) = browser_mgr.ensure_browser_running().await {
+                eprintln!("  {} {}", "✖ Browser Launch Error:".red().bold(), e);
+                eprintln!("  {} Trying to proceed with existing CDP connection...", "ℹ".yellow());
+            }
+        }
+
+        // 2. Discover page target
+        println!("  \x1b[36mℹ\x1b[0m Resolving Target on CDP port {}...", args.cdp_port);
+        let target = match browser_mgr.resolve_target(None, Some(&url_host(&start_url))).await {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("  {} {}", "✖ Target Error:".red(), e);
+                eprintln!("  {} Please ensure Chrome is open with your website loaded.", "ℹ".yellow());
+                return Ok(());
+            }
+        };
+
+        println!("  {} Connected Target: {} ({})", "✔".green(), target.title.bold(), target.url.dimmed());
+
+        let ws_url = target.websocket_debugger_url
+            .ok_or_else(|| "Target does not have a webSocketDebuggerUrl".to_string())?;
+
+        // 3. Connect CDP WebSocket client + Secondary Tab Pool
+        println!("  \x1b[36mℹ\x1b[0m Connecting DevTools Protocol WebSocket: {}...", ws_url);
+        let cdp = Arc::new(CdpClient::connect(args.cdp_port, ws_url, url_host(&start_url)).await?);
+        let tab_pool = Arc::new(CdpTabPool::new());
+
+        // 4. Initial status check (login state is only known on a Gemini tab)
+        match server::page_status(&cdp).await {
+            Ok(status) => match status.get("isLoggedIn").and_then(|v| v.as_bool()) {
+                Some(true) => println!("  {} Gemini: {}", "✔".green(), "LOGGED IN".green().bold()),
+                Some(false) => println!("  {} Gemini: {}", "ℹ".cyan(), "NOT LOGGED IN".cyan().bold()),
+                None => {}
+            },
+            Err(e) => println!("  {} Tab check notice: {}", "ℹ".yellow(), e),
+        }
+
+        let backend = CdpBackend::Page {
+            primary: cdp,
+            tab_pool,
+        };
+        (backend, browser_mgr, url_host(&start_url))
     };
-
-    println!("  {} Connected Target: {} ({})", "✔".green(), target.title.bold(), target.url.dimmed());
-
-    let ws_url = target.websocket_debugger_url
-        .ok_or_else(|| "Target does not have a webSocketDebuggerUrl".to_string())?;
-
-    // 3. Connect CDP WebSocket client + Secondary Tab Pool
-    println!("  \x1b[36mℹ\x1b[0m Connecting DevTools Protocol WebSocket: {}...", ws_url);
-    let cdp = Arc::new(CdpClient::connect(args.cdp_port, ws_url, url_host(&start_url)).await?);
-    let tab_pool = Arc::new(CdpTabPool::new());
-
-    // 4. Initial status check (login state is only known on a Gemini tab)
-    match server::page_status(&cdp).await {
-        Ok(status) => match status.get("isLoggedIn").and_then(|v| v.as_bool()) {
-            Some(true) => println!("  {} Gemini: {}", "✔".green(), "LOGGED IN".green().bold()),
-            Some(false) => println!("  {} Gemini: {}", "ℹ".cyan(), "NOT LOGGED IN".cyan().bold()),
-            None => {}
-        },
-        Err(e) => println!("  {} Tab check notice: {}", "ℹ".yellow(), e),
-    }
 
     // 5. --force: replace an older station, but never another program
     let addr = format!("127.0.0.1:{}", args.port);
@@ -479,12 +612,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 6. Start Axum HTTP Server
     let browser_mgr_arc = Arc::new(browser_mgr);
     let app_state = AppState {
-        cdp: Arc::clone(&cdp),
-        tab_pool,
+        backend,
         browser_mgr: Arc::clone(&browser_mgr_arc),
+        policy,
         port: args.port,
         token: Arc::new(token),
-        main_host: url_host(&start_url).into(),
+        main_host: main_host.into(),
     };
 
     let router = create_router(app_state);
@@ -499,7 +632,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!();
     println!("  {} Station Ready! Listening on http://{}", "🚀".green(), addr.bold());
-    println!("  {} Primitives: /snapshot · /act · /read · /upload · /screenshot · /command", "💡".cyan());
+    println!("  {} Primitives: /profiles · /snapshot · /act · /read · /upload · /screenshot · /command", "💡".cyan());
     println!();
 
     axum::serve(listener, router).await?;

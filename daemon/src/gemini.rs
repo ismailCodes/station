@@ -4,7 +4,7 @@
 use std::time::Duration;
 use serde_json::{json, Value};
 
-use crate::server::{eval_session, AppState};
+use crate::server::{eval_target_with_profile, AppState};
 
 pub const HOST: &str = "gemini.google.com";
 pub const URL: &str = "https://gemini.google.com";
@@ -40,6 +40,7 @@ pub const STATUS_JS: &str = r#"(() => {
 pub async fn inject_prompt(
     state: &AppState,
     session: Option<&str>,
+    profile: Option<&str>,
     prompt_text: &str,
     auto_send: bool,
 ) -> Result<Value, String> {
@@ -78,7 +79,9 @@ pub async fn inject_prompt(
         return {{ injected: true, chars: el.innerText.length }};
     }})()"#);
 
-    let res = eval_session(state, session, &js, 10000).await?;
+    let res = eval_target_with_profile(state, None, session, profile, &js, 10000)
+        .await
+        .map_err(|(_, e)| e)?;
 
     if auto_send {
         tokio::time::sleep(Duration::from_millis(220)).await;
@@ -102,7 +105,9 @@ pub async fn inject_prompt(
             }
             return { sent: false, hasBtn: !!btn, disabled: btn ? btn.disabled : true };
         })()"#;
-        let send_res = eval_session(state, session, click_js, 5000).await?;
+        let send_res = eval_target_with_profile(state, None, session, profile, click_js, 5000)
+            .await
+            .map_err(|(_, e)| e)?;
         return Ok(json!({
             "injected": res,
             "send": send_res,

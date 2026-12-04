@@ -13,8 +13,12 @@ pub struct ChromeTarget {
     #[serde(rename = "type")]
     pub target_type: String,
     pub url: String,
-    #[serde(rename = "webSocketDebuggerUrl")]
+    #[serde(rename = "webSocketDebuggerUrl", default, skip_serializing_if = "Option::is_none")]
     pub websocket_debugger_url: Option<String>,
+    #[serde(rename = "browserContextId", default, skip_serializing_if = "Option::is_none")]
+    pub browser_context_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,12 +37,18 @@ pub struct BrowserManager {
     pub profile_dir: PathBuf,
     pub initial_url: String,
     pub standard_window: bool,
+    pub browser_hint: Option<String>,
     pub child_process: Option<Child>,
 }
 
 impl BrowserManager {
     pub fn new(cdp_port: u16, profile_dir: PathBuf, initial_url: String, standard_window: bool) -> Self {
-        Self { cdp_port, profile_dir, initial_url, standard_window, child_process: None }
+        Self { cdp_port, profile_dir, initial_url, standard_window, browser_hint: None, child_process: None }
+    }
+
+    pub fn with_browser_hint(mut self, hint: Option<String>) -> Self {
+        self.browser_hint = hint;
+        self
     }
 
     /// Check if Chrome with CDP is already active on cdp_port.
@@ -58,10 +68,42 @@ impl BrowserManager {
         resp.json::<ChromeVersion>().await.map_err(|e| e.to_string())
     }
 
-    /// Locate Google Chrome on macOS or Linux
-    pub fn find_chrome_binary() -> Result<PathBuf, String> {
-        let candidate_paths = [
+    /// Locate a Chromium-based browser on macOS or Linux (honors optional `--browser` preference)
+    pub fn find_browser_binary(browser_hint: Option<&str>) -> Result<PathBuf, String> {
+        let named_candidates: &[(&str, &[&str])] = &[
+            ("dia", &["/Applications/Dia.app/Contents/MacOS/Dia"]),
+            ("chrome", &[
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                "/usr/bin/google-chrome",
+                "/usr/bin/google-chrome-stable",
+            ]),
+            ("brave", &[
+                "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+                "/usr/bin/brave-browser",
+            ]),
+            ("arc", &["/Applications/Arc.app/Contents/MacOS/Arc"]),
+            ("chromium", &[
+                "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                "/usr/bin/chromium",
+                "/usr/bin/chromium-browser",
+            ]),
+        ];
+
+        if let Some(hint) = browser_hint.map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty()) {
+            if let Some((_, paths)) = named_candidates.iter().find(|(name, _)| *name == hint) {
+                for path_str in *paths {
+                    let path = Path::new(path_str);
+                    if path.exists() {
+                        return Ok(path.to_path_buf());
+                    }
+                }
+                return Err(format!("Requested browser '{}' not found on this machine.", hint));
+            }
+        }
+
+        let default_order = [
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+            "/Applications/Dia.app/Contents/MacOS/Dia",
             "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
             "/Applications/Arc.app/Contents/MacOS/Arc",
             "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -71,14 +113,19 @@ impl BrowserManager {
             "/usr/bin/chromium-browser",
         ];
 
-        for path_str in candidate_paths {
+        for path_str in default_order {
             let path = Path::new(path_str);
             if path.exists() {
                 return Ok(path.to_path_buf());
             }
         }
 
-        Err("No supported Chrome/Chromium browser found. Please install Google Chrome.".to_string())
+        Err("No supported Chromium browser found. Please install Google Chrome, Dia, Brave, or Chromium.".to_string())
+    }
+
+    /// Locate Google Chrome (or compatible Chromium browser) on macOS or Linux
+    pub fn find_chrome_binary() -> Result<PathBuf, String> {
+        Self::find_browser_binary(None)
     }
 
     /// Spawns Chrome in dedicated minimalist App mode (or standard window) with isolated profile
@@ -88,7 +135,7 @@ impl BrowserManager {
             return Ok(());
         }
 
-        let chrome_bin = Self::find_chrome_binary()?;
+        let chrome_bin = Self::find_browser_binary(self.browser_hint.as_deref())?;
         std::fs::create_dir_all(&self.profile_dir)
             .map_err(|e| format!("Failed to create profile dir: {}", e))?;
 
@@ -244,6 +291,8 @@ impl BrowserManager {
                             target_type: "page".to_string(),
                             url: url.to_string(),
                             websocket_debugger_url: Some(format!("ws://127.0.0.1:{}/devtools/page/{}", self.cdp_port, tid)),
+                            browser_context_id: None,
+                            profile: None,
                         });
                     }
                 }

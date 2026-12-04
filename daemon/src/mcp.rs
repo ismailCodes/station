@@ -274,6 +274,10 @@ fn tool_text(text: String, is_error: bool) -> Value {
 
 async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
     match name {
+        "station_profiles" => match bridge.get_json("/profiles").await {
+            Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+            Err(e) => tool_text(e, true),
+        },
         "station_status" => {
             let mut qs = Vec::new();
             if let Some(s) = args.get("session").and_then(|v| v.as_str()) {
@@ -281,6 +285,9 @@ async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
             }
             if let Some(t) = args.get("target_id").and_then(|v| v.as_str()) {
                 qs.push(format!("target_id={}", urlencoding_simple(t)));
+            }
+            if let Some(p) = args.get("profile").and_then(|v| v.as_str()) {
+                qs.push(format!("profile={}", urlencoding_simple(p)));
             }
             let path = if qs.is_empty() {
                 "/status".to_string()
@@ -298,14 +305,22 @@ async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
         },
         "station_tabs" => {
             let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("list");
+            let profile = args.get("profile").and_then(|v| v.as_str());
             let res = match action {
-                "list" => bridge.get_json("/tabs").await,
+                "list" => {
+                    let path = if let Some(p) = profile {
+                        format!("/tabs?profile={}", urlencoding_simple(p))
+                    } else {
+                        "/tabs".to_string()
+                    };
+                    bridge.get_json(&path).await
+                }
                 "open" => {
                     let Some(url) = args.get("url").and_then(|v| v.as_str()) else {
                         return tool_text("Missing `url` for action='open'".into(), true);
                     };
                     let background = args.get("background").and_then(|v| v.as_bool()).unwrap_or(true);
-                    bridge.post_json("/tabs/new", json!({ "url": url, "background": background })).await
+                    bridge.post_json("/tabs/new", json!({ "url": url, "background": background, "profile": profile })).await
                 }
                 "activate" => {
                     let Some(tid) = args.get("target_id").and_then(|v| v.as_str()) else {
@@ -379,6 +394,7 @@ async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
                 "code": args.get("code").and_then(|c| c.as_str()).unwrap_or(""),
                 "session": args.get("session"),
                 "target_id": args.get("target_id"),
+                "profile": args.get("profile"),
                 "timeout": args.get("timeout").and_then(|t| t.as_u64()).unwrap_or(30000),
             });
             match bridge.post_json("/command", payload).await {
@@ -445,6 +461,12 @@ fn urlencoding_simple(s: &str) -> String {
 fn tool_definitions() -> Value {
     json!([
         {
+            "name": "station_profiles",
+            "description": "List discovered browser profiles (e.g. Dia profiles), their open tab counts, active state, and whether each profile is permitted by --allow-profiles.",
+            "annotations": { "title": "List Browser Profiles", "readOnlyHint": true },
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
             "name": "station_snapshot",
             "description": "Inspect interactive elements on a browser tab as numbered refs (@e1, @e2, ...) with page title, URL, headings, and scroll position. Prefer this over raw HTML before clicking or filling forms.",
             "annotations": { "title": "DOM Interactive Snapshot", "readOnlyHint": true },
@@ -454,7 +476,8 @@ fn tool_definitions() -> Value {
                     "viewport_only": { "type": "boolean", "description": "Only return elements currently visible in the viewport (default: false)." },
                     "max_elements": { "type": "integer", "description": "Maximum interactive elements to index (default: 120, max: 500)." },
                     "session": { "type": "string", "description": "Optional site alias or host substring (e.g. 'linkedin', 'github', 'avito'). Omit for main tab." },
-                    "target_id": { "type": "string", "description": "Exact tab target_id from station_tabs when multiple tabs share a domain." }
+                    "target_id": { "type": "string", "description": "Exact tab target_id from station_tabs when multiple tabs share a domain." },
+                    "profile": { "type": "string", "description": "Optional browser profile name (e.g. 'Goodu Foodu', 'Metastreet') when attached to a multi-profile browser like Dia." }
                 }
             }
         },
@@ -474,7 +497,8 @@ fn tool_definitions() -> Value {
                     "target": { "type": "string", "description": "Snapshot ref (e.g. '@e4') or CSS selector (e.g. 'input[name=q]'). Optional for page-level 'scroll'." },
                     "value": { "type": "string", "description": "Text for 'fill', option label/value for 'select', key name for 'press' ('Enter', 'Escape'), or direction for 'scroll' ('down', 'up', 'top', 'bottom')." },
                     "session": { "type": "string", "description": "Optional site alias or host substring." },
-                    "target_id": { "type": "string", "description": "Exact tab target_id." }
+                    "target_id": { "type": "string", "description": "Exact tab target_id." },
+                    "profile": { "type": "string", "description": "Optional browser profile name." }
                 }
             }
         },
@@ -489,7 +513,8 @@ fn tool_definitions() -> Value {
                     "max_chars": { "type": "integer", "description": "Max Markdown characters to return (default: 40000)." },
                     "wait_ms": { "type": "integer", "description": "Max milliseconds to wait for SPA hydration when `url` is provided (default: 2200)." },
                     "session": { "type": "string", "description": "Optional open tab session alias/host when `url` is omitted." },
-                    "target_id": { "type": "string", "description": "Optional exact tab target_id when `url` is omitted." }
+                    "target_id": { "type": "string", "description": "Optional exact tab target_id when `url` is omitted." },
+                    "profile": { "type": "string", "description": "Optional browser profile name (uses that profile's cookies when reading a URL or open tab)." }
                 }
             }
         },
@@ -503,13 +528,14 @@ fn tool_definitions() -> Value {
                     "action": { "type": "string", "enum": ["list", "open", "activate", "close"], "description": "Tab operation (default: 'list')." },
                     "url": { "type": "string", "description": "URL required when action='open'." },
                     "background": { "type": "boolean", "description": "Open new tab in the background without stealing window focus (default: true)." },
-                    "target_id": { "type": "string", "description": "Tab id required when action='activate' or 'close'." }
+                    "target_id": { "type": "string", "description": "Tab id required when action='activate' or 'close'." },
+                    "profile": { "type": "string", "description": "Optional browser profile name to filter listed tabs or open a new tab inside that profile." }
                 }
             }
         },
         {
             "name": "station_navigate",
-            "description": "Navigate the active tab (or a specific `session`/`target_id`) to an http(s) URL, or open it in a new tab.",
+            "description": "Navigate the active tab (or a specific `session`/`target_id`/`profile`) to an http(s) URL, or open it in a new tab.",
             "annotations": { "title": "Navigate URL", "readOnlyHint": false, "openWorldHint": true },
             "inputSchema": {
                 "type": "object",
@@ -519,7 +545,8 @@ fn tool_definitions() -> Value {
                     "new_tab": { "type": "boolean", "description": "Open in a new tab instead of navigating existing tab (default: false)." },
                     "background": { "type": "boolean", "description": "When new_tab=true, keep tab in background (default: false)." },
                     "session": { "type": "string", "description": "Optional session alias/host." },
-                    "target_id": { "type": "string", "description": "Optional exact tab target_id." }
+                    "target_id": { "type": "string", "description": "Optional exact tab target_id." },
+                    "profile": { "type": "string", "description": "Optional browser profile name." }
                 }
             }
         },
@@ -534,7 +561,8 @@ fn tool_definitions() -> Value {
                     "files": { "type": "array", "items": { "type": "string" }, "description": "Absolute local file paths to attach." },
                     "selector": { "type": "string", "description": "Snapshot ref (e.g. '@e9') or CSS selector (default: 'input[type=\"file\"]')." },
                     "session": { "type": "string" },
-                    "target_id": { "type": "string" }
+                    "target_id": { "type": "string" },
+                    "profile": { "type": "string" }
                 }
             }
         },
@@ -549,6 +577,7 @@ fn tool_definitions() -> Value {
                     "code": { "type": "string", "description": "JavaScript expression or async IIFE to evaluate." },
                     "session": { "type": "string", "description": "Optional session alias/host." },
                     "target_id": { "type": "string", "description": "Optional exact tab target_id." },
+                    "profile": { "type": "string", "description": "Optional browser profile name." },
                     "timeout": { "type": "integer", "description": "Timeout in milliseconds (default: 30000)." }
                 }
             }
@@ -564,7 +593,8 @@ fn tool_definitions() -> Value {
                     "full_page": { "type": "boolean", "description": "Capture full scrollable page height (default: false)." },
                     "save_path": { "type": "string", "description": "Optional local path to also write the image file." },
                     "session": { "type": "string" },
-                    "target_id": { "type": "string" }
+                    "target_id": { "type": "string" },
+                    "profile": { "type": "string" }
                 }
             }
         },
@@ -578,7 +608,8 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "prompt": { "type": "string", "description": "Text prompt to inject." },
                     "auto_send": { "type": "boolean", "description": "Click send / press Enter automatically (default: true)." },
-                    "session": { "type": "string", "description": "Chat tab session (e.g. 'gemini', 'claude', 'chatgpt')." }
+                    "session": { "type": "string", "description": "Chat tab session (e.g. 'gemini', 'claude', 'chatgpt')." },
+                    "profile": { "type": "string", "description": "Optional browser profile name." }
                 }
             }
         },
@@ -590,7 +621,8 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "session": { "type": "string" },
-                    "target_id": { "type": "string" }
+                    "target_id": { "type": "string" },
+                    "profile": { "type": "string" }
                 }
             }
         },
@@ -609,6 +641,12 @@ fn resource_definitions() -> Value {
             "uri": "station://doctor",
             "name": "Station Health & Capabilities",
             "description": "Live JSON diagnostics for Station daemon, Chrome CDP, tab pool, and auth token.",
+            "mimeType": "application/json"
+        },
+        {
+            "uri": "station://profiles",
+            "name": "Discovered Browser Profiles",
+            "description": "All discovered browser profiles (e.g. Dia profiles), tab counts, and allowlist status.",
             "mimeType": "application/json"
         },
         {
@@ -636,6 +674,14 @@ async fn read_resource(bridge: &StationHttp, uri: &str) -> Result<Value, String>
     match uri {
         "station://doctor" => {
             let v = bridge.get_json("/doctor").await?;
+            Ok(json!({
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&v).unwrap_or_default()
+            }))
+        }
+        "station://profiles" => {
+            let v = bridge.get_json("/profiles").await?;
             Ok(json!({
                 "uri": uri,
                 "mimeType": "application/json",
