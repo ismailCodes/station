@@ -33,7 +33,7 @@
   <circle cx="855" cy="276" r="142" fill="none" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="5 5"/>
 
   <!-- Left Typography -->
-  <text x="96" y="60" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="600">STATION v0.4 · RUST NATIVE CDP + MCP + MACOS STUDIO</text>
+  <text x="96" y="60" fill="#38BDF8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="600">STATION v3.0 · RUST CDP + MACOS STUDIO + GECKOVIEW MOBILE</text>
 
   <text x="96" y="205" fill="#F2F5FA" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="700" letter-spacing="-2.2">0.36 ms to your</text>
   <text x="96" y="280" fill="#F2F5FA" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="700" letter-spacing="-2.2">logged-in Chrome.</text>

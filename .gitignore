@@ -3,39 +3,65 @@ daemon/target/
 studio-app/.build/
 studio-app/dist/
 releases/
+dist/
+build/
+*.dmg
+*.apk
+*.aab
+*.ipa
+*.xcarchive
 
-# Secrets, local tokens, SQLite databases, logs & launchd user plists
+# Secrets, local tokens, env files, SQLite databases & logs
 *.token
+oauth_state.json*
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.jks
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+*.plist
+!ops/launchd/*.plist
 rent-finder/config.json
-rent-finder/*.plist
-rent-finder/*.db
-rent-finder/*.db-journal
-rent-finder/*.db-wal
-rent-finder/*.log
-rent-finder/site/.vercel/
 rent-finder/site/d/
 
-# Workspace-only scratch, internal notes & old snapshots
+# Workspace scratch, local agent state & deployment caches
+.vercel/
+**/.vercel/
+rent-finder/site/.vercel/
+rent-finder/site/
+scratch/
 .claude/
+.codex/
 docs/
 history/
 studio-app/work/
-rent-finder/site/
-benchmarks/agy-delegate-benchmark-2026-10-16.md
-benchmarks/*.original.html
-clients/scratch-2026-10-15/
-clients/python/argon_audit.py
-clients/python/argon_blueprint.py
-clients/python/ask_argon.py
-clients/python/consult_argon_architecture.py
-clients/python/execute_argon_market_research.py
-clients/python/gemini_creative_director.py
-clients/python/gemini_studio_director.py
-clients/python/ig_stats.py
-clients/python/market_research.py
-launchers/start_station.2026-10-15.sh
-benchmarks/test_screenshot.png
 
-# OS & editor metadata
+# Mobile & Node build/runtime state
+mobile/mcp-gateway/state/
+mobile/android-app/.gradle/
+mobile/android-app/app/build/
+mobile/android-app/.kotlin/
+mobile/android-app/local.properties
+mobile/derb-xray/node_modules/
+mobile/derb-xray/dist/
+node_modules/
+
+# Python, OS & editor metadata
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
 .DS_Store
 *.swp
+*.swo
+.idea/
+.vscode/

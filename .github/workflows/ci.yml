@@ -24,6 +24,8 @@ jobs:
       - name: Build release binary
         working-directory: daemon
         run: cargo build --release --locked
+      - name: Validate offline evals & recipe schemas
+        run: python3 evals/replay_eval.py
       - name: Set up Chrome for Testing (Linux)
         if: matrix.os == 'ubuntu-latest'
         uses: browser-actions/setup-chrome@v1

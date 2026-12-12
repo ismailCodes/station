@@ -163,7 +163,7 @@
           '<ul>' +
             '<li>Caution : 1 mois seulement · Eau &amp; syndic inclus</li>' +
             '<li>Équipé : frigo, machine à laver, chauffe-eau électrique, bureau</li>' +
-            '<li>Contact direct propriétaire sur <a class="wa" href="https://wa.me/212661482910">WhatsApp +212 6 61 48 29 10</a></li>' +
+            '<li>Contact direct propriétaire sur <a class="wa" href="https://wa.me/212600000000">WhatsApp +212 6 00 00 00 00</a></li>' +
           '</ul>' +
           '<div class="box">' +
             '<select id="visit-slot" aria-label="Créneau de visite">' +
@@ -1054,7 +1054,7 @@
             '<option value="station_snapshot"' + (labState.mcpSelectedOp === "station_snapshot" ? " selected" : "") + '>tools/call · station_snapshot</option>' +
             '<option value="station_read"' + (labState.mcpSelectedOp === "station_read" ? " selected" : "") + '>tools/call · station_read</option>' +
             '<option value="station_upload"' + (labState.mcpSelectedOp === "station_upload" ? " selected" : "") + '>tools/call · station_upload</option>' +
-            '<option value="tools/list"' + (labState.mcpSelectedOp === "tools/list" ? " selected" : "") + '>tools/list (11 verbatim schemas)</option>' +
+            '<option value="tools/list"' + (labState.mcpSelectedOp === "tools/list" ? " selected" : "") + '>tools/list (' + K.MCP.tools.length + ' verbatim schemas)</option>' +
             '<option value="initialize"' + (labState.mcpSelectedOp === "initialize" ? " selected" : "") + '>initialize (mcp.rs#' + esc(K.META.mcp_rs_sha256_prefix.slice(0, 8)) + ')</option>' +
           '</select>' +
           '<button type="button" class="sim-btn sim-btn-accent" id="btn-exec-mcp">▶ Execute on Target Tab</button>' +

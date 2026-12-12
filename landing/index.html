@@ -41,10 +41,10 @@
         "name": "Station",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Linux, Windows",
-        "softwareVersion": "0.4.0",
-        "downloadUrl": "https://github.com/selibrah/station/releases/latest/download/Station-Studio-v0.4.0-macOS-arm64.dmg",
+        "softwareVersion": "3.0.0",
+        "downloadUrl": "https://github.com/selibrah/station/releases",
         "codeRepository": "https://github.com/selibrah/station",
-        "description": "Single-binary Rust Chrome DevTools Protocol daemon and stdio MCP server that drives real authenticated browser profiles at 0.36ms median latency without browser extensions, paired with a Swift 6 macOS Studio app.",
+        "description": "Single-binary Rust Chrome DevTools Protocol daemon and stdio MCP server that drives real authenticated browser profiles at 0.36ms median latency without browser extensions, paired with a Swift 6 macOS Studio app and Android GeckoView 140 ESR mobile node.",
         "offers": {
           "@type": "Offer",
           "price": "0",
@@ -52,12 +52,11 @@
         },
         "featureList": [
           "0.36ms p50 round-trip over persistent CDP WebSockets (2,600 ops/sec)",
-          "Zero Chrome extensions required",
-          "Native stdio MCP server with --auto-start for Claude Code, Cursor, Windsurf, and Antigravity",
-          "Compact @e1..@eN interactive DOM snapshots (-99.4% LLM tokens)",
-          "Authenticated Clean Markdown reader (-99.1% vs raw HTML)",
-          "Gesture-free chunked DataTransfer file uploads",
-          "Native Swift 6 macOS Studio app with Auto-Jobs, SQLite CRM, and Swift Charts"
+          "Isolated-World WeakMap @eN snapshots, 0 B steady-state diff_only updates, and deep AXTree/OOPIF fallback",
+          "Zero-Trust Origin-Scoped Capability Leases, monotonic taint tracking, and 409 STALE_EPOCH guards",
+          "18-tool native stdio MCP server with --auto-start for Claude Code, Cursor, Windsurf, and Antigravity",
+          "Tailscale Mesh Federation across macOS, Linux, Windows, and Android GeckoView 140 ESR nodes",
+          "Native Swift 6 macOS Studio app with Touch ID Biometric HITL, Tab Quarantine, SQLite CRM & Swift Charts"
         ]
       },
       {
@@ -1344,7 +1343,7 @@
 
       <div class="header-ctas">
         <a href="https://github.com/selibrah/station" class="btn-ghost" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/selibrah/station/releases/latest/download/Station-Studio-v0.4.0-macOS-arm64.dmg" class="btn-primary">Download macOS (.dmg)</a>
+        <a href="https://github.com/selibrah/station/releases" class="btn-primary">Get Releases</a>
       </div>
     </div>
   </header>
@@ -1360,9 +1359,9 @@
       <div class="hero-grid">
         <div class="hero-copy">
           <div class="status-line mono">
-            <span>Rust v0.4.0</span>
+            <span>Station v3.0.0</span>
             <span>·</span>
-            <span>Zero Browser Extensions</span>
+            <span>Rust CDP + Swift 6 Studio + GeckoView</span>
             <span>·</span>
             <span>Zero API Keys</span>
           </div>
@@ -1373,15 +1372,15 @@
           </p>
 
           <div class="hero-actions">
-            <a href="https://github.com/selibrah/station/releases/latest/download/Station-Studio-v0.4.0-macOS-arm64.dmg" class="btn-primary">
+            <a href="https://github.com/selibrah/station/releases" class="btn-primary">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              Download Station Studio (.dmg · 4.6 MB)
+              Get Station v3 Releases
             </a>
             <a href="#studio" class="btn-ghost" style="border-color: rgba(56, 189, 248, 0.55);">
               Try Live App Window ↓
             </a>
-            <a href="https://github.com/selibrah/station/releases/latest/download/station-cli-v0.4.0-macos-arm64.tar.gz" class="btn-ghost">
-              CLI + MCP (.tar.gz)
+            <a href="https://github.com/selibrah/station#60-second-quick-start" class="btn-ghost" target="_blank" rel="noopener">
+              60s Quick Start
             </a>
           </div>
 
@@ -1423,8 +1422,8 @@
         <div class="metric-label">Sustained commands on 4.5 MB RSS</div>
       </div>
       <div class="metric-cell">
-        <div class="metric-num mono">11 Tools</div>
-        <div class="metric-label">Zero-config stdio MCP with auto-start</div>
+        <div class="metric-num mono">18 Tools</div>
+        <div class="metric-label">Zero-config stdio MCP + Tailscale Mesh</div>
       </div>
     </div>
 
@@ -1439,7 +1438,7 @@
           <h2 id="studio-heading">Zero-mock causal lab: watch Rust DOM kernels drive a live browser frame.</h2>
         </div>
         <p>
-          No canned <code>setTimeout</code> theater. The left pane is a real sandboxed DOM with React-controlled inputs, <code>&lt;input type="file"&gt;</code>, and hydration bloat—or paste your own HTML. The right pane runs the verbatim JavaScript kernels compiled into <code>station v0.4.0</code>.
+          No canned <code>setTimeout</code> theater. The left pane is a real sandboxed DOM with React-controlled inputs, <code>&lt;input type="file"&gt;</code>, and hydration bloat—or paste your own HTML. The right pane runs the verbatim JavaScript kernels compiled into <code>station v3.0.0</code>.
         </p>
       </div>
 
@@ -1508,7 +1507,7 @@
             <div class="pill-group" role="group" aria-label="Station Studio workspace">
               <button type="button" class="lab-pill" data-ws="workbench" aria-pressed="true">1. Workbench (@eN · Read · Upload)</button>
               <button type="button" class="lab-pill" data-ws="crm" aria-pressed="false">2. SQLite CRM &amp; Charts (<span id="crm-count-badge">6</span>)</button>
-              <button type="button" class="lab-pill" data-ws="mcp" aria-pressed="false">3. MCP Wire (<span id="mcp-count-badge">11</span>)</button>
+              <button type="button" class="lab-pill" data-ws="mcp" aria-pressed="false">3. MCP Wire (<span id="mcp-count-badge">18</span>)</button>
             </div>
           </div>
 
@@ -1575,7 +1574,7 @@
               <div style="display: flex; flex-wrap: wrap; gap: 8px;">
                 <button type="button" class="btn-play-sprint" id="play-again-btn">Play Again</button>
                 <button type="button" class="sound-btn" id="copy-score-btn">Copy Score</button>
-                <a href="https://github.com/selibrah/station/releases/latest/download/Station-Studio-v0.4.0-macOS-arm64.dmg" class="btn-primary" style="height: 34px; font-size: 13px; padding: 0 14px;">Get Station (.dmg)</a>
+                <a href="https://github.com/selibrah/station/releases" class="btn-primary" style="height: 34px; font-size: 13px; padding: 0 14px;">Get Station v3</a>
               </div>
             </div>
           </div>
@@ -1604,7 +1603,7 @@
       <div class="bench-bars">
         <div class="bench-item winner">
           <div>
-            <span class="bench-name">Station v0.4 (Rust CDP)</span>
+            <span class="bench-name">Station v3.0 (Rust CDP)</span>
             <span class="bench-sub">Persistent per-tab WebSocket pool</span>
           </div>
           <div class="bench-track"><div class="bench-fill" style="width: 2.5%; min-width: 10px; background: var(--mint);"></div></div>
@@ -1641,11 +1640,11 @@
 
       <div class="table-container">
         <table class="cmp">
-          <caption>Detailed comparison of Station v0.4 against OpenCLI, Agent-Reach, and Playwright MCP</caption>
+          <caption>Detailed comparison of Station v3.0 against OpenCLI, Agent-Reach, and Playwright MCP</caption>
           <thead>
             <tr>
               <th scope="col">Capability</th>
-              <th scope="col" class="station-col">Station v0.4</th>
+              <th scope="col" class="station-col">Station v3.0</th>
               <th scope="col">OpenCLI</th>
               <th scope="col">Agent-Reach</th>
               <th scope="col">Playwright MCP</th>
@@ -1712,7 +1711,7 @@
       <div class="faq-grid">
         <details class="faq-card" open>
           <summary>Do I need Rust installed to use the macOS app?</summary>
-          <p>No. <code>Station-Studio-v0.4.0-macOS-arm64.dmg</code> embeds both the Swift 6 UI and the compiled <code>station</code> Rust daemon + MCP server inside <code>Station Studio.app/Contents/MacOS/station</code>.</p>
+          <p>No. Prebuilt Station Studio release bundles embed both the Swift 6 UI (with Touch ID Biometric HITL and Baton Pass) and the compiled <code>station</code> Rust daemon + MCP server inside <code>Station Studio.app/Contents/MacOS/station</code>—or build locally with <code>./studio-app/scripts/package_app.sh</code>.</p>
         </details>
 
         <details class="faq-card" open>
@@ -1737,8 +1736,8 @@
           <p>Download the self-contained macOS Studio app or clone the MIT-licensed Rust repository.</p>
         </div>
         <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-          <a href="https://github.com/selibrah/station/releases/latest/download/Station-Studio-v0.4.0-macOS-arm64.dmg" class="btn-primary">
-            Download macOS (.dmg · 4.6 MB)
+          <a href="https://github.com/selibrah/station/releases" class="btn-primary">
+            Download Station v3 Releases
           </a>
           <a href="https://github.com/selibrah/station" class="btn-ghost" target="_blank" rel="noopener">
             Star selibrah/station on GitHub
@@ -1747,7 +1746,7 @@
       </div>
 
       <footer class="footer-row mono">
-        <span>Station v0.4.0 · MIT License · github.com/selibrah/station</span>
+        <span>Station v3.0.0 · MIT License · github.com/selibrah/station</span>
         <span>127.0.0.1:19826 · Zero Extensions · Zero API Keys</span>
       </footer>
     </section>
