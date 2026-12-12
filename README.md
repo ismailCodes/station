@@ -2,10 +2,10 @@
 
 **Your real logged-in Chrome & Android GeckoView fleet as a `0.36 ms` Rust CDP daemon, 18-tool native MCP server, Swift 6 macOS Studio, and Tailscale browser mesh.**
 
-[![Station Releases](https://img.shields.io/badge/Releases-Station%20v3.0.0-0F52BA?style=for-the-badge&logo=github)](https://github.com/selibrah/station/releases)
-[![Rust Daemon + MCP](https://img.shields.io/badge/Rust-Daemon%20%2B%2018--Tool%20MCP-10B981?style=for-the-badge&logo=rust)](#60-second-quick-start)
-[![Swift 6 macOS Studio](https://img.shields.io/badge/macOS-Swift%206%20Studio-38BDF8?style=for-the-badge&logo=apple)](#2-station-studio-v3-macos-swift-6)
-[![Android GeckoView 140 ESR](https://img.shields.io/badge/Android-GeckoView%20140%20ESR-2DD4BF?style=for-the-badge&logo=android)](#3-station-mobile-v3-android-geckoview-140-esr)
+[![Download macOS Studio](https://img.shields.io/badge/Download-macOS%20Studio%20(.dmg)-0F52BA?style=for-the-badge&logo=apple)](https://github.com/selibrah/station/releases/latest/download/Station-Studio-v3.0.0-macOS-arm64.dmg)
+[![Download Android APK](https://img.shields.io/badge/Download-Android%20GeckoView%20(.apk)-2DD4BF?style=for-the-badge&logo=android)](https://github.com/selibrah/station/releases/latest/download/Station-Mobile-v3.1.0-gecko-browser.apk)
+[![CLI macOS](https://img.shields.io/badge/CLI%20%2B%20MCP-macOS%20arm64-10B981?style=for-the-badge&logo=rust)](https://github.com/selibrah/station/releases/latest/download/station-cli-v3.0.0-macos-arm64.tar.gz)
+[![CLI Linux](https://img.shields.io/badge/CLI%20%2B%20MCP-Linux%20x86__64-6366F1?style=for-the-badge&logo=linux)](https://github.com/selibrah/station/releases/latest/download/station-cli-v3.0.0-linux-x86_64.tar.gz)
 [![License: MIT](https://img.shields.io/badge/License-MIT-slate?style=for-the-badge)](LICENSE)
 
 ---

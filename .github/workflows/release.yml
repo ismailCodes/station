@@ -1,0 +1,130 @@
+name: Release Station Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag name (e.g. v3.0.0)'
+        required: true
+        default: 'v3.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS Studio (.dmg/.zip) & CLI (arm64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: daemon
+      - name: Package Station Studio DMG, ZIP & CLI tarball
+        run: |
+          for attempt in 1 2 3; do
+            if bash studio-app/scripts/package_app.sh; then
+              break
+            fi
+            echo "Retrying package_app.sh (attempt ${attempt})..."
+            sleep 5
+          done
+          ls -lh releases/
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            releases/Station-Studio-v*-macOS-arm64.dmg
+            releases/Station-Studio-v*-macOS-arm64.zip
+            releases/station-cli-v*-macos-arm64.tar.gz
+
+  build-linux-and-android:
+    name: Build Linux CLI (x86_64) & Android GeckoView APK (arm64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: daemon
+      - name: Build Linux x86_64 Rust CLI + MCP tarball
+        run: |
+          mkdir -p releases
+          (cd daemon && cargo build --release --locked)
+          VERSION=$(grep '^version' daemon/Cargo.toml | head -n1 | cut -d'"' -f2)
+          tar -C daemon/target/release -czf "releases/station-cli-v${VERSION}-linux-x86_64.tar.gz" station
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Android unit tests & build GeckoView APK
+        working-directory: mobile/android-app
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../releases/Station-Mobile-v3.1.0-gecko-browser.apk
+      - name: Verify artifacts
+        run: ls -lh releases/
+      - name: Upload Linux & Android release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-android
+          path: |
+            releases/station-cli-v*-linux-x86_64.tar.gz
+            releases/Station-Mobile-v3.1.0-gecko-browser.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-linux-and-android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist
+        run: |
+          sha256sum Station-Studio-*.dmg Station-Studio-*.zip station-cli-*.tar.gz Station-Mobile-*.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          cat <<'EOF' > /tmp/release_notes.md
+          # Station v3.0.0 — Sub-Millisecond Rust Browser Daemon, macOS Studio & Android GeckoView Fleet
+
+          Built reproducibly from sanitized source via GitHub Actions.
+
+          ## Downloads
+          - **macOS (Apple Silicon — Studio App + Bundled Daemon):** `Station-Studio-v3.0.0-macOS-arm64.dmg` (or portable `.zip`)
+            - *First-launch note (ad-hoc signed):* Right-click **Station Studio.app → Open**, or run `xattr -cr "/Applications/Station Studio.app"`.
+          - **Android (arm64-v8a — Embedded GeckoView 140 ESR Browser APK):** `Station-Mobile-v3.1.0-gecko-browser.apk`
+          - **Standalone Rust CLI + 18-Tool Native MCP:**
+            - macOS Apple Silicon: `station-cli-v3.0.0-macos-arm64.tar.gz`
+            - Linux x86_64: `station-cli-v3.0.0-linux-x86_64.tar.gz`
+          - **Checksums:** `SHA256SUMS.txt`
+
+          ## Highlights in v3.0.0
+          - **Rust CDP Daemon v3 (`0.36 ms` RTT):** Isolated-World `WeakMap` snapshots (`0 B` steady-state `diff_only`), Hybrid `mode='deep'` AXTree + OOPIF piercing (`@axN`), V8 heap watchdog + `agent_fast`/`frozen` RAM tiers, Origin-Scoped Capability Leases & Monotonic Taint Guard, Tailscale Mesh Federation, and 18 native stdio MCP tools.
+          - **Station Studio v3 (Swift 6 macOS):** Touch ID Biometric HITL (`BiometricHITL.swift`), Human/Agent Tab Quarantine & 1-click Baton Pass, Playground, Auto-Jobs & SQLite CRM.
+          - **Station Mobile v3 (`3.1.0-gecko-browser`):** Standalone embedded Mozilla GeckoView 140 ESR browser with built-in `station-ext` WebExtension, zero-picker `StationFileProvider` uploads, screen-off background DOM execution & MCP Gateway.
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+            gh release edit "${TAG}" --title "Station ${TAG}" --notes-file /tmp/release_notes.md
+          else
+            gh release create "${TAG}" dist/*               --title "Station ${TAG}"               --notes-file /tmp/release_notes.md
+          fi
