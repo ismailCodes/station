@@ -17,7 +17,15 @@ set -euo pipefail
 PORT=${STATION_PORT:-19826}
 STATION_DIR="${STATION_DIR:-$(cd "$(dirname "$0")/../../daemon" && pwd)}"
 STATION_BIN="$STATION_DIR/target/release/station"
-tok() { cat "${STATION_TOKEN_FILE:-$HOME/.flossi/station.token}"; }
+tok() {
+  if [[ -n "${STATION_TOKEN_FILE:-}" ]]; then
+    cat "$STATION_TOKEN_FILE"
+  elif [[ -f "$HOME/.station/station.token" ]]; then
+    cat "$HOME/.station/station.token"
+  else
+    cat "$HOME/.flossi/station.token"
+  fi
+}
 get()  { curl -sf "http://127.0.0.1:$PORT/$1" -H "X-Station-Token: $(tok)"; }
 post() { curl -sf -X POST "http://127.0.0.1:$PORT/$1" -H "X-Station-Token: $(tok)" -H 'Content-Type: application/json' -d "$2"; }
 jq_or_cat() { command -v jq >/dev/null && jq . || cat; }

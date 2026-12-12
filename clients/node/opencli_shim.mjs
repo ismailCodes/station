@@ -2,7 +2,7 @@
 // OpenCLI extension v1.0.24 attaches files by opening the file chooser from a script; Chrome refuses without a user
 // gesture (jackwener/OpenCLI#2541), so every upload fails with "Page.fileChooserOpened not received".
 // Here setFileInput streams the file into the page in base64 chunks (the daemon caps a command at 1 MB) and attaches
-// it with DataTransfer instead. ponytail: delete this file once a fixed extension ships.
+// it with DataTransfer instead. TODO: delete this file once a fixed extension ships.
 import {execFileSync} from 'node:child_process';
 import {readFileSync, realpathSync} from 'node:fs';
 import {basename, dirname, join} from 'node:path';
@@ -14,27 +14,27 @@ const CHUNK = 600 * 1024;  // raw bytes per call -> 800 KB base64, under the 1 M
 const TYPES = {mp4: 'video/mp4', mov: 'video/quicktime', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp'};
 
 Page.prototype.setFileInput = async function (files, selector) {
-  await this.evaluate('window.__flossiFiles = []; 1');
+  await this.evaluate('window.__stationFiles = []; 1');
   for (const f of files) {
     const buf = readFileSync(f);
-    await this.evaluate('window.__flossiParts = []; 1');
+    await this.evaluate('window.__stationParts = []; 1');
     for (let i = 0; i < buf.length; i += CHUNK) {
       const b64 = buf.subarray(i, i + CHUNK).toString('base64');
-      await this.evaluate(`window.__flossiParts.push(Uint8Array.from(atob(${JSON.stringify(b64)}), c => c.charCodeAt(0))); 1`);
+      await this.evaluate(`window.__stationParts.push(Uint8Array.from(atob(${JSON.stringify(b64)}), c => c.charCodeAt(0))); 1`);
     }
     const name = basename(f), type = TYPES[name.split('.').pop().toLowerCase()] ?? 'application/octet-stream';
-    await this.evaluate(`window.__flossiFiles.push(new File(window.__flossiParts, ${JSON.stringify(name)}, {type: ${JSON.stringify(type)}}));
-      window.__flossiParts = null; 1`);
+    await this.evaluate(`window.__stationFiles.push(new File(window.__stationParts, ${JSON.stringify(name)}, {type: ${JSON.stringify(type)}}));
+      window.__stationParts = null; 1`);
   }
   const n = await this.evaluate(`(() => {
     const input = document.querySelector(${JSON.stringify(selector)});
     if (!(input instanceof HTMLInputElement)) return 0;
     const dt = new DataTransfer();
-    for (const f of window.__flossiFiles) dt.items.add(f);
+    for (const f of window.__stationFiles) dt.items.add(f);
     input.files = dt.files;
     input.dispatchEvent(new Event('input', {bubbles: true}));
     input.dispatchEvent(new Event('change', {bubbles: true}));
-    window.__flossiFiles = null;
+    window.__stationFiles = null;
     return input.files.length;
   })()`);
   if (!n) throw new Error(`setFileInput: no file input matches ${selector}`);

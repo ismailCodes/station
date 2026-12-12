@@ -1,0 +1,29 @@
+{
+  "id": "gemini_chat",
+  "version": 1,
+  "domain": "gemini.google.com",
+  "timeout_ms": 15000,
+  "min_items": 1,
+  "fields": [
+    {
+      "name": "composer",
+      "selectors": [
+        ".ql-editor[contenteditable='true']",
+        "rich-textarea [contenteditable='true']",
+        "[contenteditable='true'][role='textbox']"
+      ],
+      "required": true,
+      "max_matches": 3
+    },
+    {
+      "name": "model_responses",
+      "selectors": [
+        "model-response message-content",
+        "message-content",
+        "model-response"
+      ],
+      "required": false,
+      "max_matches": 20
+    }
+  ]
+}

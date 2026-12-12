@@ -1,0 +1,40 @@
+{
+  "id": "upwork_jobs",
+  "version": 1,
+  "domain": "upwork.com",
+  "timeout_ms": 15000,
+  "min_items": 1,
+  "fields": [
+    {
+      "name": "job_cards",
+      "selectors": [
+        "article[data-test='JobTile']",
+        "section[data-ev-label='search_results_impression'] article",
+        "[data-test='job-tile-list'] > section",
+        "article.job-tile"
+      ],
+      "required": true,
+      "max_matches": 25
+    },
+    {
+      "name": "job_titles",
+      "selectors": [
+        "article[data-test='JobTile'] h2 a",
+        "a[data-test='job-tile-title-link']",
+        ".job-tile-title a"
+      ],
+      "required": true,
+      "max_matches": 25
+    },
+    {
+      "name": "job_links",
+      "selectors": [
+        "article[data-test='JobTile'] h2 a",
+        "a[data-test='job-tile-title-link']"
+      ],
+      "required": false,
+      "attr": "href",
+      "max_matches": 25
+    }
+  ]
+}

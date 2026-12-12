@@ -1,0 +1,13 @@
+{
+  "name": "@station/sdk",
+  "version": "2.0.0",
+  "description": "Canonical zero-dependency Station v2 TypeScript/Node 22 SDK (Desktop CDP + Recipes + Telemetry + Cookie Export)",
+  "type": "module",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

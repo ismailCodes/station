@@ -13,15 +13,23 @@ import urllib.error
 TOOLBOX_ROOT = Path(__file__).resolve().parent.parent
 
 def check_gemini_station() -> dict:
-    token_file = Path.home() / ".flossi" / "station.token"
-    token = token_file.read_text().strip() if token_file.exists() else ""
+    custom = os.environ.get("STATION_TOKEN_FILE", "").strip()
+    candidates = ([Path(custom)] if custom else []) + [
+        Path.home() / ".station" / "station.token",
+        Path.home() / ".flossi" / "station.token",
+    ]
+    token = ""
+    for p in candidates:
+        if p.exists():
+            token = p.read_text(encoding="utf-8").strip()
+            break
     url = "http://127.0.0.1:19826/command"
     payload = json.dumps({
         "id": f"health_{int(time.time()*1000)}",
         "action": "exec",
         "code": "({ title: document.title, url: window.location.href })",
         "session": "gemini",
-        "contextId": "4u89suza"
+        "contextId": os.environ.get("OPENCLI_PROFILE", "default")
     }).encode("utf-8")
 
     t0 = time.time()

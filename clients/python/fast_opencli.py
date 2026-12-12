@@ -2,8 +2,8 @@
 """fast_opencli.py — Direct HTTP RPC Client for OpenCLI Daemon.
 
 Bypasses CLI subprocess overhead (~310ms -> ~11ms).
-Runs directly against gemini-station: http://127.0.0.1:19826/command with header
-X-Station-Token (from ~/.flossi/station.token). 19825 is OpenCLI's own daemon.
+Runs directly against station: http://127.0.0.1:19826/command with header
+X-Station-Token (from ~/.station/station.token, or legacy ~/.flossi/station.token). 19825 is OpenCLI's own daemon.
 """
 
 from __future__ import annotations
@@ -19,11 +19,21 @@ import urllib.error
 
 
 def _station_token() -> str:
-    try:
-        with open(__import__("os").path.expanduser("~/.flossi/station.token")) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
+    import os
+    candidates = [
+        os.environ.get("STATION_TOKEN_FILE", "").strip(),
+        os.path.expanduser("~/.station/station.token"),
+        os.path.expanduser("~/.flossi/station.token"),
+    ]
+    for path in candidates:
+        if not path:
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                return f.read().strip()
+        except OSError:
+            continue
+    return ""
 
 
 class EvalResult(NamedTuple):
@@ -36,7 +46,7 @@ class EvalResult(NamedTuple):
 class FastOpenCLIClient:
     def __init__(self, profile_id: str | None = None, session: str = "gemini", daemon_port: int = 19826):
         import os
-        self.profile_id = profile_id or os.environ.get("OPENCLI_PROFILE", "3u8czsjm")
+        self.profile_id = profile_id or os.environ.get("OPENCLI_PROFILE", "default")
         self.session = session
         self.daemon_port = daemon_port
         self.daemon_url = f"http://127.0.0.1:{daemon_port}/command"

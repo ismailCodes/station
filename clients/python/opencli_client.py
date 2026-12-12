@@ -21,15 +21,24 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, Field
 
-logger = logging.getLogger("flossi.opencli")
+logger = logging.getLogger("station.opencli")
 
 
 def _station_token() -> str:
-    """Token gemini-station writes to ~/.flossi/station.token on startup."""
-    try:
-        return (Path.home() / ".flossi" / "station.token").read_text().strip()
-    except OSError:
-        return ""
+    """Token station writes to ~/.station/station.token (or legacy ~/.flossi/station.token) on startup."""
+    import os
+    custom = os.environ.get("STATION_TOKEN_FILE", "").strip()
+    candidates = ([Path(custom)] if custom else []) + [
+        Path.home() / ".station" / "station.token",
+        Path.home() / ".flossi" / "station.token",
+    ]
+    for p in candidates:
+        try:
+            if p.exists():
+                return p.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+    return ""
 
 
 class OpenCLIEvalResult(BaseModel):
@@ -45,7 +54,7 @@ class FastOpenCLIClient:
     def __init__(
         self,
         daemon_url: str = "http://127.0.0.1:19826",
-        profile_id: str = "4u89suza",
+        profile_id: str = "default",
         session: str = "gemini",
         default_timeout: float = 30.0,
     ):

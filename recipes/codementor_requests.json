@@ -1,0 +1,29 @@
+{
+  "id": "codementor_requests",
+  "version": 1,
+  "domain": "codementor.io",
+  "timeout_ms": 12000,
+  "min_items": 0,
+  "fields": [
+    {
+      "name": "open_requests",
+      "selectors": [
+        "[data-testid='request-item']",
+        "a[href*='/requests/']",
+        ".request-item"
+      ],
+      "required": false,
+      "max_matches": 25
+    },
+    {
+      "name": "page_heading",
+      "selectors": [
+        "main h1",
+        "h1",
+        "[role='heading']"
+      ],
+      "required": true,
+      "max_matches": 5
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "gmail_inbox",
+  "version": 1,
+  "domain": "mail.google.com",
+  "timeout_ms": 12000,
+  "min_items": 1,
+  "fields": [
+    {
+      "name": "threads",
+      "selectors": [
+        "tr.zA",
+        "div[role='main'] table[role='grid'] tr",
+        "[data-legacy-thread-id]"
+      ],
+      "required": true,
+      "max_matches": 30
+    },
+    {
+      "name": "unread_threads",
+      "selectors": [
+        "tr.zA.zE",
+        "tr.zA .zF"
+      ],
+      "required": false,
+      "max_matches": 30
+    }
+  ]
+}
