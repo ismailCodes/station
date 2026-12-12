@@ -496,7 +496,7 @@ struct OverviewView: View {
             healthRow(
                 ok: store.token != nil,
                 title: "Local Token Guard (0600)",
-                detail: store.token?.masked ?? "Missing ~/.flossi/station.token"
+                detail: store.token?.masked ?? "Missing ~/.station/station.token"
             )
             healthRow(
                 ok: true,

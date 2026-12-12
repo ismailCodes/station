@@ -41,7 +41,7 @@ public final class AutoAgentManager: ObservableObject {
             title: "Rent & Housing Watcher",
             subtitle: "Avito, Mubawab & Facebook Groups -> scores districts, WhatsApp links & price drops.",
             iconName: "house",
-            goal: "script:~/Desktop/gemini-station-workspace/rent-finder/rent_watch.py",
+            goal: "script:~/.station/rent-finder/rent_watch.py",
             defaultIntervalMinutes: 15
         ),
         AutoJobTemplate(
@@ -50,7 +50,7 @@ public final class AutoAgentManager: ObservableObject {
             title: "Multi-Board Job Hunter",
             subtitle: "Scans LinkedIn & Hacker News Jobs in background tabs, scores stack fit & salaries.",
             iconName: "briefcase",
-            goal: "script:~/Desktop/gemini-station-workspace/job-finder/job_watch.py",
+            goal: "script:~/.station/job-finder/job_watch.py",
             defaultIntervalMinutes: 30
         ),
         AutoJobTemplate(
@@ -82,7 +82,7 @@ public final class AutoAgentManager: ObservableObject {
     }()
 
     public init(baseDirectory: URL? = nil) {
-        let base = baseDirectory ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".flossi/agent_home")
+        let base = baseDirectory ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".station/agent_home")
         self.homeDir = base
         self.memoryDir = base.appendingPathComponent("memory")
         self.toolsDir = base.appendingPathComponent("tools")

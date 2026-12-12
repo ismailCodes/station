@@ -204,6 +204,19 @@ public struct SnapshotHeadingDTO: Codable, Sendable, Equatable {
     public let text: String
 }
 
+public struct SnapshotAXElementDTO: Codable, Sendable, Identifiable, Equatable {
+    public var id: String { ref }
+    public let ref: String
+    public let role: String?
+    public let label: String?
+    public let sessionId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case ref, role, label
+        case sessionId = "session_id"
+    }
+}
+
 public struct SnapshotDataDTO: Codable, Sendable, Equatable {
     public let title: String
     public let url: String
@@ -213,6 +226,8 @@ public struct SnapshotDataDTO: Codable, Sendable, Equatable {
     public let headings: [SnapshotHeadingDTO]
     public let elements: [SnapshotElementDTO]
     public let snapshotText: String
+    public let diffText: String?
+    public let axElements: [SnapshotAXElementDTO]?
 
     enum CodingKeys: String, CodingKey {
         case title, url, headings, elements
@@ -220,6 +235,8 @@ public struct SnapshotDataDTO: Codable, Sendable, Equatable {
         case maxScrollY = "max_scroll_y"
         case elementCount = "element_count"
         case snapshotText = "snapshot_text"
+        case diffText = "diff_text"
+        case axElements = "ax_elements"
     }
 }
 
@@ -228,10 +245,13 @@ public struct SnapshotResponseDTO: Codable, Sendable {
     public let data: SnapshotDataDTO?
     public let error: String?
     public let latencyMs: Double?
+    public let epoch: Int?
+    public let pageValidity: String?
 
     enum CodingKeys: String, CodingKey {
-        case ok, data, error
+        case ok, data, error, epoch
         case latencyMs = "latency_ms"
+        case pageValidity = "page_validity"
     }
 }
 
@@ -471,4 +491,134 @@ public enum AnyCodableValue: Codable, Sendable, Equatable {
         case .null: return "null"
         }
     }
+}
+
+// MARK: - Station v3 Cockpit, Leases, Memory & Fleet Mesh DTOs
+
+public struct LeaseDTO: Codable, Sendable, Identifiable, Equatable {
+    public let leaseId: String
+    public let agentId: String
+    public let targetId: String
+    public let personaId: String?
+    public let allowedOrigins: [String]?
+    public let tainted: Bool
+    public let tabTier: String
+    public let readOnly: Bool
+    public let ephemeral: Bool
+    public let expiresAtMs: UInt64
+
+    public var id: String { targetId }
+
+    enum CodingKeys: String, CodingKey {
+        case leaseId = "lease_id"
+        case agentId = "agent_id"
+        case targetId = "target_id"
+        case personaId = "persona_id"
+        case allowedOrigins = "allowed_origins"
+        case tainted
+        case tabTier = "tab_tier"
+        case readOnly = "read_only"
+        case ephemeral
+        case expiresAtMs = "expires_at_ms"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.leaseId = try c.decodeIfPresent(String.self, forKey: .leaseId) ?? ""
+        self.agentId = try c.decodeIfPresent(String.self, forKey: .agentId) ?? "agent"
+        self.targetId = try c.decodeIfPresent(String.self, forKey: .targetId) ?? ""
+        self.personaId = try c.decodeIfPresent(String.self, forKey: .personaId)
+        self.allowedOrigins = try c.decodeIfPresent([String].self, forKey: .allowedOrigins)
+        self.tainted = try c.decodeIfPresent(Bool.self, forKey: .tainted) ?? false
+        self.tabTier = try c.decodeIfPresent(String.self, forKey: .tabTier) ?? "human"
+        self.readOnly = try c.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
+        self.ephemeral = try c.decodeIfPresent(Bool.self, forKey: .ephemeral) ?? false
+        self.expiresAtMs = try c.decodeIfPresent(UInt64.self, forKey: .expiresAtMs) ?? 0
+    }
+}
+
+public struct TabMemoryDTO: Codable, Sendable, Identifiable, Equatable {
+    public let targetId: String
+    public let url: String
+    public let tier: String
+    public let jsHeapMb: Double
+    public let overLimit: Bool
+    public let recycled: Bool
+
+    public var id: String { targetId }
+
+    enum CodingKeys: String, CodingKey {
+        case targetId = "target_id"
+        case url, tier
+        case jsHeapMb = "js_heap_mb"
+        case overLimit = "over_limit"
+        case recycled
+    }
+}
+
+public struct MeshNodeDTO: Sendable, Identifiable, Equatable {
+    public let nodeId: String
+    public let baseUrl: String
+    public let deviceType: String
+    public let persona: String?
+    public let socks5Port: Int?
+    public let online: Bool
+    public let latencyMs: Double?
+    public let memAvailMb: Int?
+    public let batteryTempC: Double?
+    public let browserPaused: Bool
+    public let epoch: Int64?
+
+    public var id: String { nodeId }
+
+    public init(
+        nodeId: String,
+        baseUrl: String,
+        deviceType: String,
+        persona: String?,
+        socks5Port: Int?,
+        online: Bool,
+        latencyMs: Double?,
+        memAvailMb: Int?,
+        batteryTempC: Double?,
+        browserPaused: Bool,
+        epoch: Int64?
+    ) {
+        self.nodeId = nodeId
+        self.baseUrl = baseUrl
+        self.deviceType = deviceType
+        self.persona = persona
+        self.socks5Port = socks5Port
+        self.online = online
+        self.latencyMs = latencyMs
+        self.memAvailMb = memAvailMb
+        self.batteryTempC = batteryTempC
+        self.browserPaused = browserPaused
+        self.epoch = epoch
+    }
+}
+
+public struct PersonaWorkspacePreset: Sendable, Identifiable, Equatable {
+    public let id: String
+    public let name: String
+    public let icon: String
+    public let cdpPort: Int
+    public let defaultURL: String
+    public let socks5Port: Int?
+
+    public init(id: String, name: String, icon: String, cdpPort: Int, defaultURL: String, socks5Port: Int?) {
+        self.id = id
+        self.name = name
+        self.icon = icon
+        self.cdpPort = cdpPort
+        self.defaultURL = defaultURL
+        self.socks5Port = socks5Port
+    }
+
+    public static let defaults: [PersonaWorkspacePreset] = [
+        PersonaWorkspacePreset(id: "personal", name: "Personal", icon: "person.crop.circle", cdpPort: 9225, defaultURL: "https://mail.google.com", socks5Port: nil),
+        PersonaWorkspacePreset(id: "work", name: "Work", icon: "briefcase.fill", cdpPort: 9226, defaultURL: "https://www.upwork.com/nx/find-work/", socks5Port: nil),
+        PersonaWorkspacePreset(id: "mobile-4g", name: "Mobile (4G)", icon: "antenna.radiowaves.left.and.right", cdpPort: 9227, defaultURL: "https://example.com", socks5Port: 10808),
+        PersonaWorkspacePreset(id: "clients", name: "Clients", icon: "building.2.fill", cdpPort: 9228, defaultURL: "https://github.com", socks5Port: nil),
+    ]
 }

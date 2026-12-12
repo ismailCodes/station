@@ -11,7 +11,7 @@ struct SettingsView: View {
 
     private var tokenPath: String {
         if let path = store.token?.path, !path.isEmpty { return path }
-        return NSString(string: "~/.flossi/station.token").expandingTildeInPath
+        return NSString(string: "~/.station/station.token").expandingTildeInPath
     }
 
     var body: some View {
@@ -30,7 +30,7 @@ struct SettingsView: View {
                 }
                 Picker("Launch profile", selection: $daemon.selectedProfile) {
                     ForEach(daemon.availableProfiles, id: \.self) { prof in
-                        Text("~/.flossi/profiles/\(prof)").tag(prof)
+                        Text("~/.station/profiles/\(prof)").tag(prof)
                     }
                 }
                 Toggle("Open Chrome in standard multi-tab window", isOn: $daemon.standardWindow)

@@ -125,6 +125,10 @@ public final class StationClient: StationRPCPort, @unchecked Sendable {
     }
 
     public func fetchSnapshot(viewportOnly: Bool, session targetSession: String?, targetId: String?, token: String) async -> Result<SnapshotResponseDTO, Error> {
+        await fetchSnapshotV3(viewportOnly: viewportOnly, mode: nil, diffOnly: false, session: targetSession, targetId: targetId, token: token)
+    }
+
+    public func fetchSnapshotV3(viewportOnly: Bool, mode: String?, diffOnly: Bool, session targetSession: String?, targetId: String?, token: String) async -> Result<SnapshotResponseDTO, Error> {
         let url = stationBaseURL.appendingPathComponent("snapshot")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -132,6 +136,8 @@ public final class StationClient: StationRPCPort, @unchecked Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         var body: [String: Any] = ["viewport_only": viewportOnly, "max_elements": 160]
+        if let m = mode, !m.isEmpty { body["mode"] = m }
+        if diffOnly { body["diff_only"] = true }
         if let s = targetSession { body["session"] = s }
         if let t = targetId { body["target_id"] = t }
 
@@ -298,6 +304,131 @@ public final class StationClient: StationRPCPort, @unchecked Sendable {
                 return .success(ok)
             }
             return .success(true)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    // MARK: - Station v3 Cockpit, Memory, Taint & Fleet Mesh RPCs
+
+    public func fetchLeases(token: String) async -> Result<[LeaseDTO], Error> {
+        let url = stationBaseURL.appendingPathComponent("leases")
+        var request = URLRequest(url: url)
+        request.setValue(token, forHTTPHeaderField: "X-Station-Token")
+        do {
+            let (data, _) = try await session.data(for: request)
+            struct Resp: Codable { let leases: [LeaseDTO]? }
+            let decoded = try JSONDecoder().decode(Resp.self, from: data)
+            return .success(decoded.leases ?? [])
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    public func setTabTier(targetId: String, tier: String, token: String) async -> Result<Bool, Error> {
+        let url = stationBaseURL.appendingPathComponent("tabs/tier")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(token, forHTTPHeaderField: "X-Station-Token")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["target_id": targetId, "tier": tier])
+            let (data, _) = try await session.data(for: request)
+            let ok = ((try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["ok"] as? Bool) ?? false
+            return .success(ok)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    public func fetchTabsMemory(recycle: Bool, token: String) async -> Result<[TabMemoryDTO], Error> {
+        let url = stationBaseURL.appendingPathComponent("tabs/memory")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(token, forHTTPHeaderField: "X-Station-Token")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["recycle": recycle])
+            let (data, _) = try await session.data(for: request)
+            struct Resp: Codable { let tabs: [TabMemoryDTO]? }
+            let decoded = try JSONDecoder().decode(Resp.self, from: data)
+            return .success(decoded.tabs ?? [])
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    public func resetLeaseTaint(targetId: String, actor: String, token: String) async -> Result<String, Error> {
+        let url = stationBaseURL.appendingPathComponent("leases/taint_reset")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(token, forHTTPHeaderField: "X-Station-Token")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: [
+                "target_id": targetId,
+                "human_approved": true,
+                "actor": actor,
+            ])
+            let (data, _) = try await session.data(for: request)
+            let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if obj["ok"] as? Bool == true {
+                return .success((obj["audit_hash"] as? String) ?? "cleared")
+            }
+            let msg = (obj["error"] as? String) ?? "Taint reset failed"
+            return .failure(NSError(domain: "StationClient", code: 403, userInfo: [NSLocalizedDescriptionKey: msg]))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    public func fetchMeshNodes(token: String) async -> Result<[MeshNodeDTO], Error> {
+        let url = stationBaseURL.appendingPathComponent("mesh/nodes")
+        var request = URLRequest(url: url)
+        request.setValue(token, forHTTPHeaderField: "X-Station-Token")
+        do {
+            let (data, _) = try await session.data(for: request)
+            let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            let rawNodes = (obj["nodes"] as? [[String: Any]]) ?? []
+            let parsed: [MeshNodeDTO] = rawNodes.map { n in
+                let vitals = n["vitals"] as? [String: Any]
+                return MeshNodeDTO(
+                    nodeId: (n["node_id"] as? String) ?? "unknown",
+                    baseUrl: (n["base_url"] as? String) ?? "",
+                    deviceType: (n["device_type"] as? String) ?? "android",
+                    persona: n["persona"] as? String,
+                    socks5Port: n["socks5_port"] as? Int,
+                    online: (n["online"] as? Bool) ?? false,
+                    latencyMs: n["latency_ms"] as? Double,
+                    memAvailMb: vitals?["mem_avail_mb"] as? Int,
+                    batteryTempC: vitals?["battery_temp_c"] as? Double,
+                    browserPaused: (vitals?["browser_paused"] as? Bool) ?? false,
+                    epoch: (vitals?["epoch"] as? NSNumber)?.int64Value
+                )
+            }
+            return .success(parsed)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    public func launchPersona(persona: String, cdpPort: Int, url targetUrl: String, socks5Port: Int?, token: String) async -> Result<String, Error> {
+        let url = stationBaseURL.appendingPathComponent("personas/launch")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue(token, forHTTPHeaderField: "X-Station-Token")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var payload: [String: Any] = ["persona": persona, "cdp_port": cdpPort, "url": targetUrl]
+        if let sp = socks5Port { payload["socks5_port"] = sp }
+        do {
+            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+            let (data, _) = try await session.data(for: request)
+            let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if obj["ok"] as? Bool == true {
+                return .success("Launched persona '\(persona)' on CDP :\(cdpPort)")
+            }
+            let msg = (obj["error"] as? String) ?? "Persona launch failed"
+            return .failure(NSError(domain: "StationClient", code: 403, userInfo: [NSLocalizedDescriptionKey: msg]))
         } catch {
             return .failure(error)
         }

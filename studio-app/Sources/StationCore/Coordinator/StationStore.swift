@@ -27,8 +27,17 @@ public final class StationStore: ObservableObject {
     @Published public private(set) var rpcLogs: [RPCLogEntry] = []
     @Published public private(set) var tabs: [ChromeTargetDTO] = []
 
+    // Station v3 Cockpit State: Leases, Memory, Fleet Mesh & Baton Pass
+    @Published public private(set) var leases: [LeaseDTO] = []
+    @Published public private(set) var tabMemoryById: [String: TabMemoryDTO] = [:]
+    @Published public private(set) var meshNodes: [MeshNodeDTO] = []
+    @Published public private(set) var batonHumanTargetId: String?
+    @Published public private(set) var cockpitNotice: String?
+
     // Workbench State: Snapshot, Read, Eval, Screenshot & Chat Prompt
     @Published public private(set) var latestSnapshot: SnapshotDataDTO?
+    @Published public private(set) var latestSnapshotEpoch: Int?
+    @Published public private(set) var latestPageValidity: String?
     @Published public private(set) var isLoadingSnapshot: Bool = false
 
     @Published public private(set) var latestRead: ReadDataDTO?
@@ -177,6 +186,10 @@ public final class StationStore: ObservableObject {
                         self.doctorReport = doc
                     }
                 }
+                // Refresh Station v3 Cockpit telemetry (leases, V8 heap, mesh) periodically
+                if leases.isEmpty || pollCounter % 3 == 0 {
+                    await refreshCockpitV3()
+                }
                 pollCounter += 1
             } else {
                 self.connectionStatus = .unauthorized
@@ -184,6 +197,10 @@ public final class StationStore: ObservableObject {
         } else {
             self.connectionStatus = .offline
             self.tabs = []
+            self.leases = []
+            self.tabMemoryById = [:]
+            self.meshNodes = []
+            self.batonHumanTargetId = nil
             self.doctorReport = nil
             self.latencyMs = 0.0
             appendLatency(0.0)
@@ -263,16 +280,24 @@ public final class StationStore: ObservableObject {
 
     // MARK: - Workbench: Snapshot, Act, Read, Eval & Screenshot
 
-    public func captureSnapshot(viewportOnly: Bool = false) async {
+    public func captureSnapshot(viewportOnly: Bool = false, deepMode: Bool = false, diffOnly: Bool = false) async {
         guard let tok = token?.rawValue else { return }
         isLoadingSnapshot = true
         defer { isLoadingSnapshot = false }
 
-        switch await rpcClient.fetchSnapshot(viewportOnly: viewportOnly, session: commandSession, targetId: pinnedTargetId, token: tok) {
+        let mode = deepMode ? "deep" : "fast"
+        switch await rpcClient.fetchSnapshotV3(viewportOnly: viewportOnly, mode: mode, diffOnly: diffOnly, session: commandSession, targetId: pinnedTargetId, token: tok) {
         case .success(let resp):
             if resp.ok, let data = resp.data {
                 self.latestSnapshot = data
-                logRPC(action: "snapshot", session: targetSummaryLabel, payload: viewportOnly ? "viewport_only" : "full_page", response: "\(data.elementCount) interactive @eN refs", latencyMs: resp.latencyMs ?? 2.0, isSuccess: true)
+                self.latestSnapshotEpoch = resp.epoch
+                self.latestPageValidity = resp.pageValidity
+                let axCount = data.axElements?.count ?? 0
+                let summary = axCount > 0
+                    ? "\(data.elementCount) @eN + \(axCount) @axN refs"
+                    : "\(data.elementCount) interactive @eN refs"
+                let flags = [deepMode ? "deep" : "fast", diffOnly ? "diff" : nil, viewportOnly ? "viewport" : nil].compactMap { $0 }.joined(separator: ",")
+                logRPC(action: "snapshot", session: targetSummaryLabel, payload: flags, response: summary, latencyMs: resp.latencyMs ?? 2.0, isSuccess: true)
             } else {
                 logRPC(action: "snapshot", session: targetSummaryLabel, payload: "snapshot", response: resp.error ?? "Failed", latencyMs: resp.latencyMs ?? 2.0, isSuccess: false)
             }
@@ -513,6 +538,89 @@ public final class StationStore: ObservableObject {
             logRPC(action: "completion", session: targetSummaryLabel, payload: "\(text.count) chars received", response: "OK", latencyMs: Double(Date().timeIntervalSince(startTime) * 1000).rounded() / 100, isSuccess: true)
         }
         isExecutingPrompt = false
+    }
+
+    // MARK: - Station v3 Cockpit Actions (Leases, Tiers, Memory, Baton Pass, Biometric Taint & Mesh)
+
+    public func refreshCockpitV3() async {
+        guard let tok = token?.rawValue else { return }
+        async let lRes = rpcClient.fetchLeases(token: tok)
+        async let mRes = rpcClient.fetchTabsMemory(recycle: false, token: tok)
+        async let nRes = rpcClient.fetchMeshNodes(token: tok)
+        if case .success(let list) = await lRes {
+            self.leases = list
+        }
+        if case .success(let mems) = await mRes {
+            var map: [String: TabMemoryDTO] = [:]
+            for m in mems { map[m.targetId] = m }
+            self.tabMemoryById = map
+        }
+        if case .success(let nodes) = await nRes {
+            self.meshNodes = nodes
+        }
+    }
+
+    public func setTabTier(targetId: String, tier: String) async {
+        guard let tok = token?.rawValue else { return }
+        let res = await rpcClient.setTabTier(targetId: targetId, tier: tier, token: tok)
+        if case .success(true) = res {
+            cockpitNotice = "Tab tier -> \(tier.uppercased())"
+            await refreshCockpitV3()
+        }
+    }
+
+    public func sweepBloatedTabs() async {
+        guard let tok = token?.rawValue else { return }
+        let res = await rpcClient.fetchTabsMemory(recycle: true, token: tok)
+        if case .success(let mems) = res {
+            let count = mems.filter { $0.recycled }.count
+            cockpitNotice = count > 0 ? "Recycled \(count) bloated renderer tab(s) (0 cookie loss)" : "All tabs within V8 heap budget"
+            await refreshNow()
+            await refreshCockpitV3()
+        }
+    }
+
+    /// 1-Click Baton Pass: promotes an agent-leased tab to foreground Human mode, or hands it back to `agent_fast`.
+    public func takeOverBaton(targetId: String) async {
+        batonHumanTargetId = targetId
+        await setTabTier(targetId: targetId, tier: "human")
+        await activateTab(targetId)
+        cockpitNotice = "Human took baton on tab (focused & full render)"
+    }
+
+    public func handBackBaton(targetId: String) async {
+        if batonHumanTargetId == targetId { batonHumanTargetId = nil }
+        await setTabTier(targetId: targetId, tier: "agent_fast")
+        cockpitNotice = "Baton handed back to Agent (agent_fast blocking restored)"
+    }
+
+    public func resetLeaseTaint(targetId: String, actor: String) async {
+        guard let tok = token?.rawValue else { return }
+        let res = await rpcClient.resetLeaseTaint(targetId: targetId, actor: actor, token: tok)
+        switch res {
+        case .success(let hash):
+            cockpitNotice = "Taint cleared via biometric HITL (audit \(hash.prefix(10))...)"
+            await refreshCockpitV3()
+        case .failure(let err):
+            cockpitNotice = "Taint reset failed: \(err.localizedDescription)"
+        }
+    }
+
+    public func launchPersonaWorkspace(_ preset: PersonaWorkspacePreset) async {
+        guard let tok = token?.rawValue else { return }
+        let res = await rpcClient.launchPersona(
+            persona: preset.id,
+            cdpPort: preset.cdpPort,
+            url: preset.defaultURL,
+            socks5Port: preset.socks5Port,
+            token: tok
+        )
+        switch res {
+        case .success(let msg):
+            cockpitNotice = msg
+        case .failure(let err):
+            cockpitNotice = err.localizedDescription
+        }
     }
 
     private func logRPC(action: String, session: String, payload: String, response: String, latencyMs: Double, isSuccess: Bool) {

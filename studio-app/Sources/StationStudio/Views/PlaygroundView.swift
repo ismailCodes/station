@@ -26,6 +26,8 @@ struct PlaygroundView: View {
     @State private var showVisualPane: Bool = false
     @State private var filterText: String = ""
     @State private var viewportOnly: Bool = false
+    @State private var deepMode: Bool = false
+    @State private var diffOnly: Bool = false
     @State private var fillTargetRef: String?
     @State private var fillValue: String = ""
     @State private var customReadURL: String = ""
@@ -117,7 +119,7 @@ struct PlaygroundView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button {
-                    Task { await store.captureSnapshot(viewportOnly: viewportOnly) }
+                    Task { await store.captureSnapshot(viewportOnly: viewportOnly, deepMode: deepMode, diffOnly: diffOnly) }
                 } label: {
                     if store.isLoadingSnapshot {
                         HStack(spacing: 6) {
@@ -131,9 +133,19 @@ struct PlaygroundView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(store.isLoadingSnapshot)
 
-                Toggle("Viewport only", isOn: $viewportOnly)
+                Toggle("Viewport", isOn: $viewportOnly)
                     .toggleStyle(.checkbox)
                     .font(.callout)
+
+                Toggle("Deep (AX/OOPIF)", isOn: $deepMode)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    .help("Merge native C++ AXTree + Closed Shadow DOM + cross-origin OOPIF frames (@axN)")
+
+                Toggle("Diff Only", isOn: $diffOnly)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    .help("Return incremental DOM diff since last snapshot epoch")
 
                 Menu("Page Scroll") {
                     Button("Scroll Down") { Task { await store.performElementAction(action: "scroll", target: nil, value: "down") } }
@@ -164,9 +176,25 @@ struct PlaygroundView: View {
                         .font(.callout.weight(.medium))
                         .lineLimit(1)
                     Spacer()
-                    Text("\(filteredElements.count) of \(snap.elementCount) refs · scroll \(snap.scrollY)/\(snap.maxScrollY) px")
+                    Text("\(filteredElements.count) of \(snap.elementCount) refs\(snap.axElements.map { " · \($0.count) @axN" } ?? "") · scroll \(snap.scrollY)/\(snap.maxScrollY) px")
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                    if let ep = store.latestSnapshotEpoch {
+                        Text("Epoch #\(ep)")
+                            .font(.caption2.monospacedDigit().weight(.semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.14), in: Capsule())
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    if let pv = store.latestPageValidity, pv != "ok" {
+                        Text(pv.uppercased())
+                            .font(.caption2.weight(.bold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.orange.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.orange)
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)

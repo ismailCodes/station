@@ -105,7 +105,7 @@ public struct MCPConfigurator: Sendable {
         let candidates = [
             bundledBinary,
             bundleSibling,
-            (home as NSString).appendingPathComponent("Desktop/gemini-station-workspace/daemon/target/release/station"),
+            (home as NSString).appendingPathComponent("station/daemon/target/release/station"),
             (home as NSString).appendingPathComponent(".local/bin/station"),
             (home as NSString).appendingPathComponent(".cargo/bin/station"),
             "/opt/homebrew/bin/station",

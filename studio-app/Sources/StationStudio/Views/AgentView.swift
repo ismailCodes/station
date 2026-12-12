@@ -242,7 +242,7 @@ struct AgentView: View {
         ) { mission in
             Button("Delete Auto-Job", role: .destructive) { agent.deleteMission(id: mission.id) }
         } message: { _ in
-            Text("Removes this job from ~/.flossi/agent_home/memory/missions.json.")
+            Text("Removes this job from ~/.station/agent_home/memory/missions.json.")
         }
     }
 

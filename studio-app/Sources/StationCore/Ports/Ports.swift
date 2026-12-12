@@ -18,6 +18,7 @@ public protocol StationRPCPort: Sendable {
     func fetchTabs(token: String) async -> Result<[ChromeTargetDTO], Error>
     func executeCommand(request: CommandRequestDTO, token: String) async -> Result<CommandResponseDTO, Error>
     func fetchSnapshot(viewportOnly: Bool, session: String?, targetId: String?, token: String) async -> Result<SnapshotResponseDTO, Error>
+    func fetchSnapshotV3(viewportOnly: Bool, mode: String?, diffOnly: Bool, session: String?, targetId: String?, token: String) async -> Result<SnapshotResponseDTO, Error>
     func performAct(request: ActRequestDTO, token: String) async -> Result<CommandResponseDTO, Error>
     func fetchRead(url: String?, session: String?, targetId: String?, token: String) async -> Result<ReadResponseDTO, Error>
     func captureScreenshot(session: String?, targetId: String?, fullPage: Bool, token: String) async -> Result<ScreenshotResponseDTO, Error>
@@ -26,6 +27,24 @@ public protocol StationRPCPort: Sendable {
     func createTab(url: String, background: Bool, token: String) async -> Result<ChromeTargetDTO, Error>
     func activateTab(targetId: String, token: String) async -> Result<Bool, Error>
     func closeTab(targetId: String, token: String) async -> Result<Bool, Error>
+    func fetchLeases(token: String) async -> Result<[LeaseDTO], Error>
+    func setTabTier(targetId: String, tier: String, token: String) async -> Result<Bool, Error>
+    func fetchTabsMemory(recycle: Bool, token: String) async -> Result<[TabMemoryDTO], Error>
+    func resetLeaseTaint(targetId: String, actor: String, token: String) async -> Result<String, Error>
+    func fetchMeshNodes(token: String) async -> Result<[MeshNodeDTO], Error>
+    func launchPersona(persona: String, cdpPort: Int, url: String, socks5Port: Int?, token: String) async -> Result<String, Error>
+}
+
+public extension StationRPCPort {
+    func fetchSnapshotV3(viewportOnly: Bool, mode: String?, diffOnly: Bool, session: String?, targetId: String?, token: String) async -> Result<SnapshotResponseDTO, Error> {
+        await fetchSnapshot(viewportOnly: viewportOnly, session: session, targetId: targetId, token: token)
+    }
+    func fetchLeases(token: String) async -> Result<[LeaseDTO], Error> { .success([]) }
+    func setTabTier(targetId: String, tier: String, token: String) async -> Result<Bool, Error> { .success(true) }
+    func fetchTabsMemory(recycle: Bool, token: String) async -> Result<[TabMemoryDTO], Error> { .success([]) }
+    func resetLeaseTaint(targetId: String, actor: String, token: String) async -> Result<String, Error> { .success("") }
+    func fetchMeshNodes(token: String) async -> Result<[MeshNodeDTO], Error> { .success([]) }
+    func launchPersona(persona: String, cdpPort: Int, url: String, socks5Port: Int?, token: String) async -> Result<String, Error> { .success("ok") }
 }
 
 // MARK: - Prompt Synthesizer Port (CSP TrustedHTML Safe)

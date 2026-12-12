@@ -150,7 +150,7 @@ struct OfflineView: View {
                 }
                 .labelsHidden()
                 .frame(width: 120)
-                .help("Isolated Chrome profile under ~/.flossi/profiles/")
+                .help("Isolated Chrome profile under ~/.station/profiles/")
 
                 Toggle("Multi-tab window", isOn: $daemon.standardWindow)
                     .toggleStyle(.checkbox)

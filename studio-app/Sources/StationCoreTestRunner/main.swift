@@ -23,7 +23,7 @@ struct TestRunner {
 
     static func main() async {
         print("\u{001B}[1;35m╔════════════════════════════════════════════════════════════╗\u{001B}[0m")
-        print("\u{001B}[1;35m║        STATION STUDIO v2.0 — VERIFICATION SUITE            ║\u{001B}[0m")
+        print("\u{001B}[1;35m║        STATION STUDIO v3.0.0 — VERIFICATION SUITE          ║\u{001B}[0m")
         print("\u{001B}[1;35m╚════════════════════════════════════════════════════════════╝\u{001B}[0m")
 
         await testTokenAdapter()
@@ -37,7 +37,7 @@ struct TestRunner {
 
         print("\n\u{001B}[1;37m------------------------------------------------------------\u{001B}[0m")
         if testsFailed == 0 {
-            print("\u{001B}[1;32mALL \(testsPassed) TESTS PASSED! Station Studio v2.0 verified.\u{001B}[0m\n")
+            print("\u{001B}[1;32mALL \(testsPassed) TESTS PASSED! Station Studio v3.0.0 verified.\u{001B}[0m\n")
             exit(0)
         } else {
             print("\u{001B}[1;31m\(testsFailed) TESTS FAILED! (\(testsPassed) passed)\u{001B}[0m\n")

@@ -2,7 +2,7 @@ import Foundation
 
 public final class FileTokenAdapter: AuthCredentialsPort, @unchecked Sendable {
     private let tokenPath: String
-    private let queue = DispatchQueue(label: "com.flossi.station.tokenwatcher", qos: .utility)
+    private let queue = DispatchQueue(label: "dev.station.studio.tokenwatcher", qos: .utility)
     private var source: DispatchSourceFileSystemObject?
     private var fileDescriptor: Int32 = -1
     private var continuation: AsyncStream<StationToken>.Continuation?
@@ -10,9 +10,19 @@ public final class FileTokenAdapter: AuthCredentialsPort, @unchecked Sendable {
     public init(customPath: String? = nil) {
         if let customPath = customPath {
             self.tokenPath = customPath
+        } else if let envPath = ProcessInfo.processInfo.environment["STATION_TOKEN_FILE"],
+                  !envPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            self.tokenPath = (envPath as NSString).expandingTildeInPath
         } else {
             let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
-            self.tokenPath = (home as NSString).appendingPathComponent(".flossi/station.token")
+            let primary = (home as NSString).appendingPathComponent(".station/station.token")
+            let legacy = (home as NSString).appendingPathComponent(".flossi/station.token")
+            if !FileManager.default.fileExists(atPath: primary),
+               FileManager.default.fileExists(atPath: legacy) {
+                self.tokenPath = legacy
+            } else {
+                self.tokenPath = primary
+            }
         }
     }
 

@@ -168,7 +168,7 @@ public final class FindingsStore: ObservableObject {
     public init(universalDBPath: String? = nil, rentFinderDir: String? = nil) {
         let home = ProcessInfo.processInfo.environment["HOME"] ?? NSHomeDirectory()
         self.universalDBPath = universalDBPath
-            ?? (home as NSString).appendingPathComponent(".flossi/agent_home/memory/findings.db")
+            ?? (home as NSString).appendingPathComponent(".station/agent_home/memory/findings.db")
 
         if let customRent = rentFinderDir {
             self.rentFinderDir = customRent
@@ -179,7 +179,7 @@ public final class FindingsStore: ObservableObject {
                 .deletingLastPathComponent()
                 .appendingPathComponent("rent-finder")
                 .path
-            let desktopWorkspace = (home as NSString).appendingPathComponent("Desktop/gemini-station-workspace/rent-finder")
+            let desktopWorkspace = (home as NSString).appendingPathComponent(".station/rent-finder")
             self.rentFinderDir = FileManager.default.fileExists(atPath: (bundleWorkspace as NSString).appendingPathComponent("seen.db"))
                 ? bundleWorkspace
                 : desktopWorkspace
