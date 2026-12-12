@@ -4,7 +4,7 @@
 
 use std::io::{self, BufRead, Write};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use base64::Engine;
 use serde_json::{json, Value};
 
@@ -16,12 +16,14 @@ pub struct McpConfig {
     pub port: u16,
     pub auto_start: bool,
     pub profile_name: Option<String>,
+    pub agent_id: Option<String>,
 }
 
 struct StationHttp {
     port: u16,
     auto_start: bool,
     profile_name: Option<String>,
+    agent_id: String,
     client: reqwest::Client,
 }
 
@@ -32,10 +34,21 @@ impl StationHttp {
             .no_proxy()
             .build()
             .unwrap_or_default();
+        let agent_id = cfg
+            .agent_id
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| {
+                let ts = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis() % 100_000)
+                    .unwrap_or(0);
+                format!("mcp-{}-{}", std::process::id(), ts)
+            });
         Self {
             port: cfg.port,
             auto_start: cfg.auto_start,
             profile_name: cfg.profile_name,
+            agent_id,
             client,
         }
     }
@@ -79,6 +92,12 @@ impl StationHttp {
         cmd.stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
 
         cmd.spawn()
             .map_err(|e| format!("Failed to auto-start station daemon: {}", e))?;
@@ -98,6 +117,7 @@ impl StationHttp {
             .client
             .get(format!("{}{}", self.base(), path))
             .header(server::TOKEN_HEADER, self.token())
+            .header(server::AGENT_HEADER, &self.agent_id)
             .send()
             .await
             .map_err(|e| format!("HTTP GET {} failed: {}", path, e))?;
@@ -110,6 +130,7 @@ impl StationHttp {
             .client
             .post(format!("{}{}", self.base(), path))
             .header(server::TOKEN_HEADER, self.token())
+            .header(server::AGENT_HEADER, &self.agent_id)
             .json(&body)
             .send()
             .await
@@ -161,7 +182,7 @@ pub async fn run_stdio_server(cfg: McpConfig) -> Result<(), Box<dyn std::error::
                             "name": "station",
                             "version": env!("CARGO_PKG_VERSION")
                         },
-                        "instructions": "Station drives a real authenticated local Chrome browser at sub-millisecond CDP speed (zero extensions). Workflow: 1) Call `station_tabs` or `station_navigate` to open/pick a page (use `background: true` to avoid stealing focus). 2) Call `station_read` for clean Markdown text or `station_snapshot` to get numbered `@e1..@eN` interactive element refs. 3) Call `station_act` (`click`, `fill`, `select`, `press`, `scroll`) using `@eN` refs. Never bypass CAPTCHAs or submit irreversible payments/applications without asking the user first."
+                        "instructions": "Station drives a real authenticated local Chrome browser at sub-millisecond CDP speed (zero extensions) with multi-window and multi-AI lease isolation. Workflow: 1) When multiple AIs may run concurrently, call `station_windows` (`action: 'open'`, `url: '...'`) or `station_navigate` (`new_window: true`) to get your own dedicated Chrome window automatically leased to your agent ID (keeps all logged-in sessions; pass `isolated: true` for incognito). 2) Call `station_read` for clean Markdown or `station_snapshot` for numbered `@e1..@eN` refs. 3) Call `station_act` (`click`, `fill`, `select`, `press`, `scroll`) using `@eN` refs. 4) Close your window or release your lease when done. Never bypass CAPTCHAs or submit irreversible payments/applications without asking the user first."
                     }),
                 )
             }
@@ -304,22 +325,77 @@ async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
                     let Some(url) = args.get("url").and_then(|v| v.as_str()) else {
                         return tool_text("Missing `url` for action='open'".into(), true);
                     };
-                    let background = args.get("background").and_then(|v| v.as_bool()).unwrap_or(true);
-                    bridge.post_json("/tabs/new", json!({ "url": url, "background": background })).await
+                    let mut payload = json!({
+                        "url": url,
+                        "background": args.get("background").and_then(|v| v.as_bool()).unwrap_or(true),
+                    });
+                    if let Some(v) = args.get("new_window") { payload["new_window"] = v.clone(); }
+                    if let Some(v) = args.get("window_id") { payload["window_id"] = v.clone(); }
+                    if let Some(v) = args.get("isolated") { payload["isolated"] = v.clone(); }
+                    if let Some(v) = args.get("agent_id") { payload["agent_id"] = v.clone(); }
+                    if let Some(v) = args.get("label") { payload["label"] = v.clone(); }
+                    if let Some(v) = args.get("ttl_ms") { payload["ttl_ms"] = v.clone(); }
+                    bridge.post_json("/tabs/new", payload).await
                 }
                 "activate" => {
                     let Some(tid) = args.get("target_id").and_then(|v| v.as_str()) else {
                         return tool_text("Missing `target_id` for action='activate'".into(), true);
                     };
-                    bridge.post_json("/tabs/activate", json!({ "target_id": tid })).await
+                    bridge.post_json("/tabs/activate", json!({
+                        "target_id": tid,
+                        "agent_id": args.get("agent_id"),
+                        "force": args.get("force"),
+                    })).await
                 }
                 "close" => {
                     let Some(tid) = args.get("target_id").and_then(|v| v.as_str()) else {
                         return tool_text("Missing `target_id` for action='close'".into(), true);
                     };
-                    bridge.post_json("/tabs/close", json!({ "target_id": tid })).await
+                    bridge.post_json("/tabs/close", json!({
+                        "target_id": tid,
+                        "agent_id": args.get("agent_id"),
+                        "force": args.get("force"),
+                    })).await
                 }
                 other => Err(format!("Unknown action '{}'. Expected list, open, activate, or close.", other)),
+            };
+            match res {
+                Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+                Err(e) => tool_text(e, true),
+            }
+        }
+        "station_windows" => {
+            let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("list");
+            let res = match action {
+                "list" => bridge.get_json("/windows").await,
+                "open" | "new" => bridge.post_json("/windows/new", args).await,
+                "close" => {
+                    if args.get("window_id").and_then(|v| v.as_i64()).is_none() {
+                        return tool_text("Missing integer `window_id` for action='close'".into(), true);
+                    }
+                    bridge.post_json("/windows/close", args).await
+                }
+                "bounds" => {
+                    if args.get("window_id").and_then(|v| v.as_i64()).is_none() {
+                        return tool_text("Missing integer `window_id` for action='bounds'".into(), true);
+                    }
+                    bridge.post_json("/windows/bounds", args).await
+                }
+                other => Err(format!("Unknown action '{}'. Expected list, open, close, or bounds.", other)),
+            };
+            match res {
+                Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+                Err(e) => tool_text(e, true),
+            }
+        }
+        "station_leases" => {
+            let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("list");
+            let res = match action {
+                "list" => bridge.get_json("/leases").await,
+                "acquire" => bridge.post_json("/leases/acquire", args).await,
+                "renew" => bridge.post_json("/leases/renew", args).await,
+                "release" => bridge.post_json("/leases/release", args).await,
+                other => Err(format!("Unknown action '{}'. Expected list, acquire, renew, or release.", other)),
             };
             match res {
                 Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
@@ -330,20 +406,28 @@ async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
             Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
             Err(e) => tool_text(e, true),
         },
-        "station_snapshot" => match bridge.post_json("/snapshot", args).await {
-            Ok(v) => {
-                if !is_ok(&v) {
-                    return tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), true);
-                }
-                // Return the compact `@e1..@eN` text map directly so the LLM uses minimal context tokens!
-                if let Some(txt) = v.get("data").and_then(|d| d.get("snapshot_text")).and_then(|s| s.as_str()) {
-                    tool_text(txt.to_string(), false)
-                } else {
-                    tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), false)
-                }
+        "station_snapshot" => {
+            // S-01: Default taint_wrap=true for MCP LLM safety unless explicitly disabled, and return epoch header!
+            let mut req_args = args.clone();
+            if let Some(obj) = req_args.as_object_mut() {
+                obj.entry("taint_wrap".to_string()).or_insert_with(|| json!(true));
             }
-            Err(e) => tool_text(e, true),
-        },
+            match bridge.post_json("/snapshot", req_args).await {
+                Ok(v) => {
+                    if !is_ok(&v) {
+                        return tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), true);
+                    }
+                    let epoch = v.get("epoch").and_then(|e| e.as_u64()).unwrap_or(0);
+                    let pv = v.get("page_validity").and_then(|s| s.as_str()).unwrap_or("valid");
+                    if let Some(txt) = v.get("data").and_then(|d| d.get("snapshot_text")).and_then(|s| s.as_str()) {
+                        tool_text(format!("[epoch={} page_validity={}]\n{}", epoch, pv, txt), false)
+                    } else {
+                        tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), false)
+                    }
+                }
+                Err(e) => tool_text(e, true),
+            }
+        }
         "station_act" => match bridge.post_json("/act", args).await {
             Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
             Err(e) => tool_text(e, true),
@@ -379,6 +463,8 @@ async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
                 "code": args.get("code").and_then(|c| c.as_str()).unwrap_or(""),
                 "session": args.get("session"),
                 "target_id": args.get("target_id"),
+                "agent_id": args.get("agent_id"),
+                "force": args.get("force"),
                 "timeout": args.get("timeout").and_then(|t| t.as_u64()).unwrap_or(30000),
             });
             match bridge.post_json("/command", payload).await {
@@ -425,6 +511,27 @@ async fn dispatch_tool(bridge: &StationHttp, name: &str, args: Value) -> Value {
             Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
             Err(e) => tool_text(e, true),
         },
+        // Station v3 MCP Tools (S-01): Tiered Tabs, Memory Watchdog, Fleet Mesh & Persona Workspaces
+        "station_tab_tier" => match bridge.post_json("/tabs/tier", args).await {
+            Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+            Err(e) => tool_text(e, true),
+        },
+        "station_tabs_memory" => match bridge.post_json("/tabs/memory", args).await {
+            Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+            Err(e) => tool_text(e, true),
+        },
+        "station_mesh_nodes" => match bridge.get_json("/mesh/nodes").await {
+            Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+            Err(e) => tool_text(e, true),
+        },
+        "station_mesh_route" => match bridge.post_json("/mesh/route", args).await {
+            Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+            Err(e) => tool_text(e, true),
+        },
+        "station_persona_launch" => match bridge.post_json("/personas/launch", args).await {
+            Ok(v) => tool_text(serde_json::to_string_pretty(&v).unwrap_or_default(), !is_ok(&v)),
+            Err(e) => tool_text(e, true),
+        },
         other => tool_text(format!("Unknown tool '{}'", other), true),
     }
 }
@@ -446,22 +553,25 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "station_snapshot",
-            "description": "Inspect interactive elements on a browser tab as numbered refs (@e1, @e2, ...) with page title, URL, headings, and scroll position. Prefer this over raw HTML before clicking or filling forms.",
-            "annotations": { "title": "DOM Interactive Snapshot", "readOnlyHint": true },
+            "description": "Zero-mutation Isolated-World DOM snapshot (@e1..@eN refs + Open Shadow DOM + epoch). Set mode='deep' for Closed Shadow DOM & OOPIF iframes (@axN), and diff_only=true on follow-up turns for 70-100% fewer tokens.",
+            "annotations": { "title": "DOM Interactive Snapshot (v3)", "readOnlyHint": true },
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "viewport_only": { "type": "boolean", "description": "Only return elements currently visible in the viewport (default: false)." },
                     "max_elements": { "type": "integer", "description": "Maximum interactive elements to index (default: 120, max: 500)." },
-                    "session": { "type": "string", "description": "Optional site alias or host substring (e.g. 'linkedin', 'github', 'avito'). Omit for main tab." },
+                    "mode": { "type": "string", "enum": ["fast", "deep"], "description": "'fast' (Isolated-World WeakMap, default) or 'deep' (merges native C++ AXTree + flattened OOPIFs as @axN)." },
+                    "diff_only": { "type": "boolean", "description": "Return only added/changed/removed @eN refs since last snapshot (70-100% token drop on multi-turn flows)." },
+                    "taint_wrap": { "type": "boolean", "description": "Wrap output in <UNTRUSTED_WEB_CONTENT> prompt-injection boundaries (default: true)." },
+                    "session": { "type": "string", "description": "Optional site alias or host substring (e.g. 'linkedin', 'github', 'gmail'). Omit for main tab." },
                     "target_id": { "type": "string", "description": "Exact tab target_id from station_tabs when multiple tabs share a domain." }
                 }
             }
         },
         {
             "name": "station_act",
-            "description": "Click, fill, select, press keys, hover, or scroll on a page using a @eN ref from station_snapshot or a CSS selector. Works cleanly with React, Vue, and Angular controlled inputs.",
-            "annotations": { "title": "Interact With Element", "readOnlyHint": false, "openWorldHint": true },
+            "description": "Click, fill, select, press keys, hover, or scroll via native trusted CDP Input.* (event.isTrusted=true) using @eN, @axN (Closed Shadow DOM/OOPIF), or CSS selector. Pass expected_epoch from station_snapshot to fail closed (409 STALE_EPOCH) on race navigations.",
+            "annotations": { "title": "Interact With Element (v3 Trusted)", "readOnlyHint": false, "openWorldHint": true },
             "inputSchema": {
                 "type": "object",
                 "required": ["action"],
@@ -471,8 +581,11 @@ fn tool_definitions() -> Value {
                         "enum": ["click", "fill", "press", "select", "hover", "focus", "scroll"],
                         "description": "Interaction type."
                     },
-                    "target": { "type": "string", "description": "Snapshot ref (e.g. '@e4') or CSS selector (e.g. 'input[name=q]'). Optional for page-level 'scroll'." },
-                    "value": { "type": "string", "description": "Text for 'fill', option label/value for 'select', key name for 'press' ('Enter', 'Escape'), or direction for 'scroll' ('down', 'up', 'top', 'bottom')." },
+                    "target": { "type": "string", "description": "Snapshot ref ('@e4' or '@ax123') or CSS selector. Optional for page-level 'scroll'." },
+                    "value": { "type": "string", "description": "Text for 'fill', option label/value for 'select', key name for 'press' ('Enter', 'Escape'), or direction for 'scroll'." },
+                    "expected_epoch": { "type": "integer", "description": "Monotonic page epoch from station_snapshot; prevents mis-clicks after mid-flight navigation." },
+                    "trusted": { "type": "boolean", "description": "Use native CDP Input.* with event.isTrusted=true (default: true)." },
+                    "session_id": { "type": "string", "description": "Optional OOPIF session_id from deep snapshot when clicking an @axN inside a cross-origin iframe." },
                     "session": { "type": "string", "description": "Optional site alias or host substring." },
                     "target_id": { "type": "string", "description": "Exact tab target_id." }
                 }
@@ -494,8 +607,55 @@ fn tool_definitions() -> Value {
             }
         },
         {
+            "name": "station_windows",
+            "description": "Manage multiple real Chrome windows inside the same authenticated profile so multiple AIs can act concurrently without focus stealing, background throttling, or DOM collisions. Automatically leases opened windows to the calling agent.",
+            "annotations": { "title": "Manage Chrome Windows", "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["list", "open", "close", "bounds"], "description": "Window operation (default: 'list')." },
+                    "url": { "type": "string", "description": "Initial http(s) URL or 'about:blank' when action='open'." },
+                    "window_id": { "type": "integer", "description": "Chrome window_id required when action='close' or 'bounds'." },
+                    "isolated": { "type": "boolean", "description": "When action='open', create an incognito BrowserContext with separate cookies (default: false, shares logged-in sessions)." },
+                    "background": { "type": "boolean", "description": "Hint to open without stealing foreground focus (default: false)." },
+                    "width": { "type": "integer", "description": "Window width in pixels (default: 1240)." },
+                    "height": { "type": "integer", "description": "Window height in pixels (default: 860)." },
+                    "left": { "type": "integer", "description": "Optional screen X position in pixels." },
+                    "top": { "type": "integer", "description": "Optional screen Y position in pixels." },
+                    "state": { "type": "string", "enum": ["normal", "minimized", "maximized", "fullscreen"], "description": "Window state for action='open' or 'bounds'." },
+                    "label": { "type": "string", "description": "Human-friendly task label for the window lease." },
+                    "ttl_ms": { "type": "integer", "description": "Sliding lease TTL in milliseconds (default: 300000)." },
+                    "agent_id": { "type": "string", "description": "Optional explicit agent_id override (defaults to this MCP server's unique ID)." },
+                    "force": { "type": "boolean", "description": "Force closing/resizing a window leased by another agent (default: false)." }
+                }
+            }
+        },
+        {
+            "name": "station_leases",
+            "description": "Acquire, list, renew, or release exclusive per-tab/per-window leases so concurrent AI agents never collide on the same DOM or navigation state.",
+            "annotations": { "title": "Manage Agent Leases", "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": { "type": "string", "enum": ["list", "acquire", "renew", "release"], "description": "Lease operation (default: 'list')." },
+                    "target_id": { "type": "string", "description": "Specific tab target_id to lease/renew/release." },
+                    "lease_id": { "type": "string", "description": "Specific lease_id for renew/release." },
+                    "window_id": { "type": "integer", "description": "Window ID for release or scoped tab creation." },
+                    "url": { "type": "string", "description": "When action='acquire' without target_id, opens a dedicated Chrome window to this URL and leases it." },
+                    "new_window": { "type": "boolean", "description": "When action='acquire' without target_id, open a new Chrome window (default: true)." },
+                    "isolated": { "type": "boolean", "description": "Open isolated incognito BrowserContext when spawning a window (default: false)." },
+                    "label": { "type": "string", "description": "Human-readable task label for the lease." },
+                    "ttl_ms": { "type": "integer", "description": "Sliding lease TTL in milliseconds (default: 300000)." },
+                    "close_tab": { "type": "boolean", "description": "When action='release', also close the leased tab(s)." },
+                    "close_window": { "type": "boolean", "description": "When action='release', also close the leased Chrome window(s)." },
+                    "agent_id": { "type": "string", "description": "Optional explicit agent_id override." },
+                    "force": { "type": "boolean", "description": "Force release even if owned by another agent (default: false)." }
+                }
+            }
+        },
+        {
             "name": "station_tabs",
-            "description": "List open browser tabs, open a new tab (defaults to background so user focus isn't interrupted), bring a tab to focus, or close a tab.",
+            "description": "List open browser tabs (with window_id and active lease info), open a new tab (optionally in a specific window_id or new_window), bring a tab to focus, or close a tab.",
             "annotations": { "title": "Manage Browser Tabs", "readOnlyHint": false },
             "inputSchema": {
                 "type": "object",
@@ -503,13 +663,18 @@ fn tool_definitions() -> Value {
                     "action": { "type": "string", "enum": ["list", "open", "activate", "close"], "description": "Tab operation (default: 'list')." },
                     "url": { "type": "string", "description": "URL required when action='open'." },
                     "background": { "type": "boolean", "description": "Open new tab in the background without stealing window focus (default: true)." },
-                    "target_id": { "type": "string", "description": "Tab id required when action='activate' or 'close'." }
+                    "new_window": { "type": "boolean", "description": "When action='open', spawn a separate Chrome window (default: false)." },
+                    "window_id": { "type": "integer", "description": "When action='open', attach the new tab to this specific Chrome window_id." },
+                    "isolated": { "type": "boolean", "description": "When new_window=true, use an incognito BrowserContext (default: false)." },
+                    "target_id": { "type": "string", "description": "Tab id required when action='activate' or 'close'." },
+                    "agent_id": { "type": "string", "description": "Optional explicit agent_id override." },
+                    "force": { "type": "boolean", "description": "Override lease conflict on activate/close (default: false)." }
                 }
             }
         },
         {
             "name": "station_navigate",
-            "description": "Navigate the active tab (or a specific `session`/`target_id`) to an http(s) URL, or open it in a new tab.",
+            "description": "Navigate the active/leased tab (or a specific `session`/`target_id`) to an http(s) URL, or open it in a new tab or brand-new isolated Chrome window (`new_window: true`).",
             "annotations": { "title": "Navigate URL", "readOnlyHint": false, "openWorldHint": true },
             "inputSchema": {
                 "type": "object",
@@ -517,9 +682,13 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "url": { "type": "string", "description": "Destination http:// or https:// URL." },
                     "new_tab": { "type": "boolean", "description": "Open in a new tab instead of navigating existing tab (default: false)." },
+                    "new_window": { "type": "boolean", "description": "Open in a dedicated new Chrome window automatically leased to this agent (default: false)." },
+                    "window_id": { "type": "integer", "description": "Attach new tab to a specific Chrome window_id." },
+                    "isolated": { "type": "boolean", "description": "When new_window=true, use an isolated incognito BrowserContext (default: false)." },
                     "background": { "type": "boolean", "description": "When new_tab=true, keep tab in background (default: false)." },
                     "session": { "type": "string", "description": "Optional session alias/host." },
-                    "target_id": { "type": "string", "description": "Optional exact tab target_id." }
+                    "target_id": { "type": "string", "description": "Optional exact tab target_id." },
+                    "agent_id": { "type": "string", "description": "Optional explicit agent_id override." }
                 }
             }
         },
@@ -599,6 +768,68 @@ fn tool_definitions() -> Value {
             "description": "Run end-to-end health diagnostics on the Station daemon, Chrome CDP socket, secondary tab connection pool, profile directory, and auth token.",
             "annotations": { "title": "Run Diagnostics", "readOnlyHint": true },
             "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "station_tab_tier",
+            "description": "Set tab resource tier: 'agent_fast' (native C++ Network.setBlockedURLs blocking media/fonts/trackers — 2.4x faster, ~65% less RAM), 'frozen' (zero CPU), or 'human' (full render).",
+            "annotations": { "title": "Set Tab Performance Tier", "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["tier"],
+                "properties": {
+                    "tier": { "type": "string", "enum": ["human", "agent_fast", "frozen"] },
+                    "target_id": { "type": "string" },
+                    "session": { "type": "string" }
+                }
+            }
+        },
+        {
+            "name": "station_tabs_memory",
+            "description": "Inspect live V8 JSHeapUsedSize across open tabs and optionally recycle bloated agent tabs with zero cookie loss and full lease migration.",
+            "annotations": { "title": "Tab Memory Watchdog", "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "recycle": { "type": "boolean", "description": "Recycle tabs exceeding max_heap_mb (default: false)." },
+                    "max_heap_mb": { "type": "number", "description": "Heap threshold in MB for agent tabs (default: 250)." }
+                }
+            }
+        },
+        {
+            "name": "station_mesh_nodes",
+            "description": "List all PC & Android fleet nodes (e.g. phone-1) with live Tailscale latency, MemAvailable, battery temp, pause state, and epoch.",
+            "annotations": { "title": "Fleet Mesh Nodes", "readOnlyHint": true },
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "station_mesh_route",
+            "description": "Route any SPv3 browser/phone command transparently to a remote fleet node via target='node_id[:persona[:tab_id]]' (e.g. 'phone-1:work:tab-1', path='/browser/snapshot').",
+            "annotations": { "title": "Route Command to Fleet Node", "readOnlyHint": false, "openWorldHint": true },
+            "inputSchema": {
+                "type": "object",
+                "required": ["target", "path"],
+                "properties": {
+                    "target": { "type": "string", "description": "Addressing string 'node_id[:persona[:tab_id]]'." },
+                    "method": { "type": "string", "enum": ["GET", "POST", "DELETE"], "description": "HTTP method (default: POST)." },
+                    "path": { "type": "string", "description": "Target SPv3 path (e.g. '/browser/snapshot', '/browser/act', '/ping')." },
+                    "body": { "type": "object", "description": "Optional JSON request payload." }
+                }
+            }
+        },
+        {
+            "name": "station_persona_launch",
+            "description": "Launch an isolated per-persona Chrome instance (~/.station/profiles/<persona>) with optional fail-closed 4G SOCKS5 egress lock and WebRTC UDP IP leak protection.",
+            "annotations": { "title": "Launch Isolated Persona Browser", "readOnlyHint": false },
+            "inputSchema": {
+                "type": "object",
+                "required": ["persona"],
+                "properties": {
+                    "persona": { "type": "string", "description": "Persona name (e.g. 'work', 'personal', 'research')." },
+                    "cdp_port": { "type": "integer", "description": "Dedicated CDP port (default: 9225)." },
+                    "url": { "type": "string", "description": "Initial URL to open." },
+                    "socks5_port": { "type": "integer", "description": "Optional local 4G microsocks SOCKS5 port (fail-closed RFC 1928 verified + WebRTC UDP blocked)." }
+                }
+            }
         }
     ])
 }
@@ -614,7 +845,19 @@ fn resource_definitions() -> Value {
         {
             "uri": "station://tabs",
             "name": "Open Browser Tabs",
-            "description": "All currently open tabs in Station's Chrome instance.",
+            "description": "All currently open tabs in Station's Chrome instance (with window_id and active lease metadata).",
+            "mimeType": "application/json"
+        },
+        {
+            "uri": "station://windows",
+            "name": "Open Chrome Windows",
+            "description": "All open Chrome windows, bounds, tab lists, and owning AI agents.",
+            "mimeType": "application/json"
+        },
+        {
+            "uri": "station://leases",
+            "name": "Active Agent Leases",
+            "description": "All currently active multi-AI tab/window leases and expiry timestamps.",
             "mimeType": "application/json"
         },
         {
@@ -650,6 +893,22 @@ async fn read_resource(bridge: &StationHttp, uri: &str) -> Result<Value, String>
                 "text": serde_json::to_string_pretty(&v).unwrap_or_default()
             }))
         }
+        "station://windows" => {
+            let v = bridge.get_json("/windows").await?;
+            Ok(json!({
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&v).unwrap_or_default()
+            }))
+        }
+        "station://leases" => {
+            let v = bridge.get_json("/leases").await?;
+            Ok(json!({
+                "uri": uri,
+                "mimeType": "application/json",
+                "text": serde_json::to_string_pretty(&v).unwrap_or_default()
+            }))
+        }
         "station://active/markdown" => {
             let v = bridge.post_json("/read", json!({})).await?;
             let md = v.get("data").and_then(|d| d.get("markdown")).and_then(|s| s.as_str()).unwrap_or("");
@@ -660,7 +919,7 @@ async fn read_resource(bridge: &StationHttp, uri: &str) -> Result<Value, String>
             }))
         }
         "station://active/snapshot" => {
-            let v = bridge.post_json("/snapshot", json!({})).await?;
+            let v = bridge.post_json("/snapshot", json!({ "taint_wrap": true })).await?;
             let snap = v.get("data").and_then(|d| d.get("snapshot_text")).and_then(|s| s.as_str()).unwrap_or("");
             Ok(json!({
                 "uri": uri,

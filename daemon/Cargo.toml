@@ -1,8 +1,8 @@
 [package]
 name = "station"
-version = "0.4.0"
+version = "3.0.0"
 edition = "2021"
-description = "Site-agnostic browser automation daemon & native MCP server over the Chrome DevTools Protocol"
+description = "Unified self-healing browser automation daemon, telemetry engine & native MCP server over CDP"
 
 [dependencies]
 tokio = { version = "1.38", features = ["full"] }
@@ -15,3 +15,9 @@ reqwest = { version = "0.12", default-features = false, features = ["json"] }
 clap = { version = "4.5", features = ["derive"] }
 colored = "2.1"
 base64 = "0.22"
+libc = "0.2"
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+[dev-dependencies]
+proptest = "1.5"
+tokio = { version = "1.38", features = ["full", "test-util"] }

@@ -1,12 +1,23 @@
 mod browser;
 mod cdp;
+mod contract;
 mod dom;
+mod evolve;
 mod gemini;
+mod healer;
+mod leases;
+mod lockfile;
 mod mcp;
+mod mesh;
+mod recipes;
+mod safety;
 mod server;
+mod telemetry;
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
 use std::sync::Arc;
+use std::time::Duration;
 use clap::{Parser, Subcommand};
 use colored::Colorize;
 use serde_json::{json, Value};
@@ -14,7 +25,11 @@ use tokio::net::TcpListener;
 
 use crate::browser::BrowserManager;
 use crate::cdp::{CdpClient, CdpTabPool};
-use crate::server::{create_router, AppState};
+use crate::healer::{inspect_and_clean_singleton_lock, ProbeAction, SupervisorHandle};
+use crate::leases::LeaseManager;
+use crate::lockfile::{acquire_or_handoff, default_lock_path, LockAcquireOutcome};
+use crate::server::{close_tab_and_cleanup, create_router, AppState};
+use crate::telemetry::TelemetrySink;
 
 #[derive(Subcommand, Debug, Clone)]
 enum CliSubcommand {
@@ -31,12 +46,55 @@ enum CliSubcommand {
         /// Browser profile name when auto-starting
         #[arg(long)]
         profile_name: Option<String>,
+
+        /// Explicit agent ID for multi-AI window/tab leases (defaults to unique per-process ID)
+        #[arg(long)]
+        agent_id: Option<String>,
     },
-    /// Run health diagnostics on Chrome, CDP, auth token, tab pool, and MCP readiness
+    /// Run health diagnostics on Chrome, CDP, auth token, tab pool, windows, leases, and MCP readiness
     Doctor {
         /// Output raw JSON instead of human-readable checklist
         #[arg(long)]
         json: bool,
+    },
+    /// Manage multiple Chrome windows (list, open, close)
+    Windows {
+        /// Action: list | open | close (default: list)
+        #[arg(default_value = "list")]
+        action: String,
+        /// URL to open when action=open
+        #[arg(long)]
+        url: Option<String>,
+        /// Chrome window_id when action=close
+        #[arg(long)]
+        window_id: Option<i64>,
+        /// Optional agent_id to lease the opened window or authorize closing
+        #[arg(long)]
+        agent_id: Option<String>,
+        /// Open in an isolated incognito BrowserContext (separate cookies)
+        #[arg(long)]
+        isolated: bool,
+        /// Force closing a window leased by another agent
+        #[arg(long)]
+        force: bool,
+    },
+    /// Manage active multi-AI window/tab leases (list, release)
+    Leases {
+        /// Action: list | release (default: list)
+        #[arg(default_value = "list")]
+        action: String,
+        /// Agent ID filter/owner
+        #[arg(long)]
+        agent_id: Option<String>,
+        /// Target tab ID
+        #[arg(long)]
+        target_id: Option<String>,
+        /// Close the tab/window when releasing
+        #[arg(long)]
+        close_window: bool,
+        /// Force release even if owned by another agent
+        #[arg(long)]
+        force: bool,
     },
     /// Print the compact interactive @e1..@eN DOM snapshot of a tab
     Snapshot {
@@ -46,6 +104,9 @@ enum CliSubcommand {
         /// Optional exact tab target_id
         #[arg(long)]
         target_id: Option<String>,
+        /// Optional agent_id for lease routing
+        #[arg(long)]
+        agent_id: Option<String>,
         /// Only include elements currently visible in the viewport
         #[arg(long)]
         viewport_only: bool,
@@ -60,6 +121,9 @@ enum CliSubcommand {
         /// Optional exact tab target_id
         #[arg(long)]
         target_id: Option<String>,
+        /// Optional agent_id for lease routing
+        #[arg(long)]
+        agent_id: Option<String>,
     },
     /// Interact with an element by @eN snapshot ref or CSS selector (click, fill, press, select, scroll)
     Act {
@@ -75,6 +139,33 @@ enum CliSubcommand {
         /// Optional exact tab target_id
         #[arg(long)]
         target_id: Option<String>,
+        /// Optional agent_id for lease routing
+        #[arg(long)]
+        agent_id: Option<String>,
+    },
+    /// Show SQLite WAL telemetry insights, p50/p95 latencies, error classes, and selector-drift candidates
+    Insights {
+        /// Trailing window in hours (default: 24)
+        #[arg(long, default_value_t = 24)]
+        hours: i64,
+        /// Output raw JSON
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run bounded deterministic self-improvement (tune | rollback | ledger)
+    Evolve {
+        /// Action: tune | rollback | ledger (default: tune)
+        #[arg(default_value = "tune")]
+        action: String,
+        /// Preview tuning changes without writing recipe files
+        #[arg(long)]
+        dry_run: bool,
+        /// Ledger ID to roll back when action=rollback
+        #[arg(long)]
+        ledger_id: Option<i64>,
+        /// Output raw JSON
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -95,7 +186,7 @@ struct Args {
     #[arg(short, long)]
     url: Option<String>,
 
-    /// Gemini preset: opens gemini.google.com with the saved Gemini profile (~/.flossi/gemini_profile)
+    /// Gemini preset: opens gemini.google.com with the saved Gemini profile (~/.station/gemini_profile)
     #[arg(long)]
     gemini: bool,
 
@@ -103,7 +194,7 @@ struct Args {
     #[arg(long)]
     standard_window: bool,
 
-    /// Profile name, stored in ~/.flossi/profiles/<name> (default: "default")
+    /// Profile name, stored in ~/.station/profiles/<name> (default: "default")
     #[arg(long)]
     profile_name: Option<String>,
 
@@ -151,7 +242,8 @@ struct Args {
 fn print_banner(port: u16, cdp_port: u16, url: &str, profile: &str) {
     println!();
     println!("{}", "  ╔══════════════════════════════════════════════════════════════╗".cyan());
-    println!("{}", "  ║              STATION v0.4 · NATIVE CDP & MCP ENGINE          ║".cyan().bold());
+    let banner_title = format!("STATION v{} · MULTI-WINDOW CDP & MCP", env!("CARGO_PKG_VERSION"));
+    println!("{}", format!("  ║{:^62}║", banner_title).cyan().bold());
     println!("{}", "  ║     Sub-ms Authenticated Browser Daemon · Zero Extensions    ║".cyan());
     println!("{}", "  ╚══════════════════════════════════════════════════════════════╝".cyan());
     println!();
@@ -210,9 +302,11 @@ async fn run_cli_doctor(client: &reqwest::Client, port: u16, token: &str, as_jso
         let lat = v.get("cdp").and_then(|c| c.get("eval_latency_ms")).and_then(|n| n.as_f64()).unwrap_or(0.0);
         let tabs = v.get("cdp").and_then(|c| c.get("open_page_tabs")).and_then(|n| n.as_u64()).unwrap_or(0);
         let pooled = v.get("cdp").and_then(|c| c.get("pooled_secondary_sockets")).and_then(|n| n.as_u64()).unwrap_or(0);
+        let wins = v.get("browser").and_then(|b| b.get("open_windows")).and_then(|n| n.as_u64()).unwrap_or(0);
+        let leases = v.get("concurrency").and_then(|c| c.get("active_leases")).and_then(|n| n.as_u64()).unwrap_or(0);
         let prod = v.get("browser").and_then(|b| b.get("product")).and_then(|s| s.as_str()).unwrap_or("Connected");
         println!("  {} Station daemon:   {} on 127.0.0.1:{}", "✔".green(), "ONLINE".green().bold(), port);
-        println!("  {} Browser CDP:      {} · {:.2} ms eval · {} open tab(s) ({} pooled)", "✔".green(), prod, lat, tabs, pooled);
+        println!("  {} Browser CDP:      {} · {:.2} ms eval · {} window(s), {} tab(s) ({} pooled, {} lease(s))", "✔".green(), prod, lat, wins, tabs, pooled, leases);
     } else {
         println!("  {} Station daemon:   {} on 127.0.0.1:{} (start with `station --standard-window`)", "ℹ".yellow(), "OFFLINE".yellow().bold(), port);
     }
@@ -225,11 +319,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
 
     // Subcommand: MCP stdio server (must never write banner/logs to stdout!)
-    if let Some(CliSubcommand::Mcp { auto_start, no_auto_start, profile_name }) = args.command {
+    if let Some(CliSubcommand::Mcp { auto_start, no_auto_start, profile_name, agent_id }) = args.command {
         return mcp::run_stdio_server(mcp::McpConfig {
             port: args.port,
             auto_start: auto_start && !no_auto_start,
             profile_name: profile_name.or(args.profile_name),
+            agent_id,
         })
         .await;
     }
@@ -246,12 +341,89 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             CliSubcommand::Doctor { json: as_json } => {
                 return run_cli_doctor(&client, args.port, &token, as_json).await;
             }
-            CliSubcommand::Snapshot { session, target_id, viewport_only } => {
+            CliSubcommand::Windows { action, url, window_id, agent_id, isolated, force } => {
+                let resp: Value = match action.as_str() {
+                    "list" => client
+                        .get(format!("http://127.0.0.1:{}/windows", args.port))
+                        .header(server::TOKEN_HEADER, &token)
+                        .send()
+                        .await?
+                        .json()
+                        .await?,
+                    "open" | "new" => client
+                        .post(format!("http://127.0.0.1:{}/windows/new", args.port))
+                        .header(server::TOKEN_HEADER, &token)
+                        .json(&json!({
+                            "url": url,
+                            "agent_id": agent_id,
+                            "isolated": isolated,
+                        }))
+                        .send()
+                        .await?
+                        .json()
+                        .await?,
+                    "close" => {
+                        let Some(wid) = window_id else {
+                            eprintln!("{}", "Missing --window-id for `station windows close`".red());
+                            std::process::exit(1);
+                        };
+                        client
+                            .post(format!("http://127.0.0.1:{}/windows/close", args.port))
+                            .header(server::TOKEN_HEADER, &token)
+                            .json(&json!({
+                                "window_id": wid,
+                                "agent_id": agent_id,
+                                "force": force,
+                            }))
+                            .send()
+                            .await?
+                            .json()
+                            .await?
+                    }
+                    other => {
+                        eprintln!("{}", format!("Unknown windows action '{}'. Expected list, open, or close.", other).red());
+                        std::process::exit(1);
+                    }
+                };
+                println!("{}", serde_json::to_string_pretty(&resp)?);
+                return Ok(());
+            }
+            CliSubcommand::Leases { action, agent_id, target_id, close_window, force } => {
+                let resp: Value = match action.as_str() {
+                    "list" => client
+                        .get(format!("http://127.0.0.1:{}/leases", args.port))
+                        .header(server::TOKEN_HEADER, &token)
+                        .send()
+                        .await?
+                        .json()
+                        .await?,
+                    "release" => client
+                        .post(format!("http://127.0.0.1:{}/leases/release", args.port))
+                        .header(server::TOKEN_HEADER, &token)
+                        .json(&json!({
+                            "agent_id": agent_id,
+                            "target_id": target_id,
+                            "close_window": close_window,
+                            "force": force,
+                        }))
+                        .send()
+                        .await?
+                        .json()
+                        .await?,
+                    other => {
+                        eprintln!("{}", format!("Unknown leases action '{}'. Expected list or release.", other).red());
+                        std::process::exit(1);
+                    }
+                };
+                println!("{}", serde_json::to_string_pretty(&resp)?);
+                return Ok(());
+            }
+            CliSubcommand::Snapshot { session, target_id, agent_id, viewport_only } => {
                 let endpoint = format!("http://127.0.0.1:{}/snapshot", args.port);
                 let resp: Value = client
                     .post(&endpoint)
                     .header(server::TOKEN_HEADER, &token)
-                    .json(&json!({ "session": session, "target_id": target_id, "viewport_only": viewport_only }))
+                    .json(&json!({ "session": session, "target_id": target_id, "agent_id": agent_id, "viewport_only": viewport_only }))
                     .send()
                     .await?
                     .json()
@@ -263,12 +435,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 return Ok(());
             }
-            CliSubcommand::Read { url, session, target_id } => {
+            CliSubcommand::Read { url, session, target_id, agent_id } => {
                 let endpoint = format!("http://127.0.0.1:{}/read", args.port);
                 let resp: Value = client
                     .post(&endpoint)
                     .header(server::TOKEN_HEADER, &token)
-                    .json(&json!({ "url": url, "session": session, "target_id": target_id }))
+                    .json(&json!({ "url": url, "session": session, "target_id": target_id, "agent_id": agent_id }))
                     .send()
                     .await?
                     .json()
@@ -280,7 +452,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 return Ok(());
             }
-            CliSubcommand::Act { action, target, value, session, target_id } => {
+            CliSubcommand::Act { action, target, value, session, target_id, agent_id } => {
                 let endpoint = format!("http://127.0.0.1:{}/act", args.port);
                 let resp: Value = client
                     .post(&endpoint)
@@ -291,12 +463,51 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "value": value,
                         "session": session,
                         "target_id": target_id,
+                        "agent_id": agent_id,
                     }))
                     .send()
                     .await?
                     .json()
                     .await?;
                 println!("{}", serde_json::to_string_pretty(&resp)?);
+                return Ok(());
+            }
+            CliSubcommand::Insights { hours, json: raw_json } => {
+                let tel = TelemetrySink::spawn_default();
+                let summary = tel.query_summary(hours).unwrap_or_else(|e| json!({"error": e}));
+                let anomalies = tel.query_anomalies(hours).unwrap_or_else(|e| json!({"error": e}));
+                let combined = json!({ "summary": summary, "anomalies": anomalies });
+                if raw_json {
+                    println!("{}", serde_json::to_string_pretty(&combined)?);
+                } else {
+                    println!("{}", format!("Station v{} Telemetry Insights", env!("CARGO_PKG_VERSION")).cyan().bold());
+                    println!("{}", serde_json::to_string_pretty(&combined)?);
+                }
+                return Ok(());
+            }
+            CliSubcommand::Evolve { action, dry_run, ledger_id, json: _ } => {
+                let db_path = telemetry::default_station_home().join("telemetry").join("station.db");
+                let recipes_dir = recipes::default_recipes_dir();
+                match action.as_str() {
+                    "ledger" => {
+                        let rows = evolve::list_ledger(&db_path, 50)
+                            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+                        println!("{}", serde_json::to_string_pretty(&json!({ "ok": true, "entries": rows }))?);
+                    }
+                    "rollback" => {
+                        let id = ledger_id.ok_or_else(|| {
+                            std::io::Error::new(std::io::ErrorKind::InvalidInput, "--ledger-id is required for rollback")
+                        })?;
+                        let res = evolve::rollback_tuning(&db_path, &recipes_dir, id)
+                            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+                        println!("{}", serde_json::to_string_pretty(&res)?);
+                    }
+                    _ => {
+                        let report = evolve::run_tune(&db_path, &recipes_dir, dry_run)
+                            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
+                        println!("{}", serde_json::to_string_pretty(&report)?);
+                    }
+                }
                 return Ok(());
             }
             CliSubcommand::Mcp { .. } => unreachable!(),
@@ -403,106 +614,373 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // --gemini only fills in what the caller left out.
     let start_url = args.url.unwrap_or_else(|| if args.gemini { gemini::URL } else { "about:blank" }.to_string());
-    let flossi = PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".to_string())).join(".flossi");
+    let station_home = telemetry::default_station_home();
     let profile_dir = match (args.profile_dir, args.profile_name) {
         (Some(p), _) => p,
-        (None, Some(name)) => flossi.join("profiles").join(name),
-        (None, None) if args.gemini => flossi.join(gemini::LEGACY_PROFILE),
-        (None, None) => flossi.join("profiles").join("default"),
+        (None, Some(name)) => station_home.join("profiles").join(name),
+        (None, None) if args.gemini => station_home.join(gemini::LEGACY_PROFILE),
+        (None, None) => station_home.join("profiles").join("default"),
     };
 
-    let mut browser_mgr = BrowserManager::new(args.cdp_port, profile_dir, start_url.clone(), args.standard_window);
+    let browser_mgr = Arc::new(BrowserManager::new(
+        args.cdp_port,
+        profile_dir,
+        start_url.clone(),
+        args.standard_window,
+    ));
+
+    // FSM 1 — STEP 0: Acquire OS flock BEFORE touching Chrome or :9222 (eliminates 12,792x AddrInUse storm!)
+    let lock_path = default_lock_path(args.port);
+    let _instance_lock = match acquire_or_handoff(lock_path, args.port, args.force).await {
+        LockAcquireOutcome::Acquired(guard) => guard,
+        LockAcquireOutcome::AlreadyRunning { pid, port } => {
+            println!(
+                "  {} Station already healthy on port {} (PID {:?}); exiting cleanly.",
+                "✔".green(),
+                port,
+                pid
+            );
+            return Ok(());
+        }
+        LockAcquireOutcome::HandoffTimeout(msg) | LockAcquireOutcome::Error(msg) => {
+            eprintln!("  {} {}", "✖ Lock Error:".red().bold(), msg);
+            std::process::exit(75);
+        }
+    };
+
+    // FSM 1 — STEP 1: Bind HTTP listener BEFORE launching Chrome (prevents foreign-port Chrome churn)
+    let addr = format!("127.0.0.1:{}", args.port);
+    let listener = match TcpListener::bind(&addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("  {} Failed to bind to {}: {}", "✖".red(), addr, e);
+            eprintln!(
+                "  {} Another non-Station program holds port {}. Use --port <PORT>.",
+                "ℹ".yellow(),
+                args.port
+            );
+            std::process::exit(78);
+        }
+    };
 
     let profile_display = browser_mgr.profile_dir.display().to_string();
     print_banner(args.port, args.cdp_port, &start_url, &profile_display);
 
-    // 1. Launch or attach to Chrome
+    let telemetry = TelemetrySink::spawn_default();
+    let supervisor = SupervisorHandle::new();
+
+    // 2. Launch or attach to Chrome (non-fatal degraded start so /health & Chrome Supervisor stay live!)
     if !args.no_browser {
         if let Err(e) = browser_mgr.ensure_browser_running().await {
             eprintln!("  {} {}", "✖ Browser Launch Error:".red().bold(), e);
-            eprintln!("  {} Trying to proceed with existing CDP connection...", "ℹ".yellow());
+            let rogue = e.contains("ROGUE_CHROME_NO_CDP");
+            let _ = supervisor.on_probe_fail(e.clone(), rogue).await;
+            telemetry.record_heal("chrome", "boot_launch_failed", &e, None, false);
+        } else {
+            supervisor.on_probe_ok().await;
         }
     }
 
-    // 2. Discover page target
-    println!("  \x1b[36mℹ\x1b[0m Resolving Target on CDP port {}...", args.cdp_port);
-    let target = match browser_mgr.resolve_target(None, Some(&url_host(&start_url))).await {
-        Ok(t) => t,
+    // 3. Discover initial target if available (falls back to empty URL so auto-reconnecting CDP stays alive)
+    let initial_ws = match browser_mgr.resolve_target(None, Some(&url_host(&start_url))).await {
+        Ok(t) => {
+            println!("  {} Connected Target: {} ({})", "✔".green(), t.title.bold(), t.url.dimmed());
+            t.websocket_debugger_url.unwrap_or_default()
+        }
         Err(e) => {
-            eprintln!("  {} {}", "✖ Target Error:".red(), e);
-            eprintln!("  {} Please ensure Chrome is open with your website loaded.", "ℹ".yellow());
-            return Ok(());
+            eprintln!("  {} {} (daemon starting in degraded mode; Chrome Supervisor active)", "ℹ".yellow(), e);
+            String::new()
         }
     };
 
-    println!("  {} Connected Target: {} ({})", "✔".green(), target.title.bold(), target.url.dimmed());
-
-    let ws_url = target.websocket_debugger_url
-        .ok_or_else(|| "Target does not have a webSocketDebuggerUrl".to_string())?;
-
-    // 3. Connect CDP WebSocket client + Secondary Tab Pool
-    println!("  \x1b[36mℹ\x1b[0m Connecting DevTools Protocol WebSocket: {}...", ws_url);
-    let cdp = Arc::new(CdpClient::connect(args.cdp_port, ws_url, url_host(&start_url)).await?);
-    let tab_pool = Arc::new(CdpTabPool::new());
-
-    // 4. Initial status check (login state is only known on a Gemini tab)
-    match server::page_status(&cdp).await {
-        Ok(status) => match status.get("isLoggedIn").and_then(|v| v.as_bool()) {
-            Some(true) => println!("  {} Gemini: {}", "✔".green(), "LOGGED IN".green().bold()),
-            Some(false) => println!("  {} Gemini: {}", "ℹ".cyan(), "NOT LOGGED IN".cyan().bold()),
-            None => {}
-        },
-        Err(e) => println!("  {} Tab check notice: {}", "ℹ".yellow(), e),
+    // 4. Connect Page CDP WebSocket client + Browser-Level CDP client + Tab Pool + Lease Manager
+    let cdp = Arc::new(
+        CdpClient::connect_with_telemetry(
+            args.cdp_port,
+            initial_ws,
+            url_host(&start_url),
+            Some(telemetry.clone()),
+        )
+        .await?,
+    );
+    let browser_cdp = Arc::new(CdpClient::connect_browser(args.cdp_port).await?);
+    let tab_pool = Arc::new(CdpTabPool::with_telemetry(telemetry.clone()));
+    let leases = Arc::new(LeaseManager::new());
+    let mesh = Arc::new(mesh::MeshRegistry::load_default());
+    let window_seq = Arc::new(AtomicU64::new(0));
+    if browser_cdp.is_alive() {
+        println!("  {} Browser-level CDP connected (multi-window enabled)", "✔".green());
+    } else {
+        println!("  {} Browser-level CDP reconnecting in background...", "ℹ".yellow());
     }
 
-    // 5. --force: replace an older station, but never another program
-    let addr = format!("127.0.0.1:{}", args.port);
-    if args.force {
-        let ping = client.get(format!("http://{}/ping", addr)).send().await;
-        let is_station = match ping {
-            Ok(r) => r.json::<Value>().await.ok()
-                .and_then(|v| v.get("daemon").and_then(|d| d.as_str()).map(|d| d == server::DAEMON_NAME || d == server::OLD_DAEMON_NAME))
-                .unwrap_or(false),
-            Err(_) => false,
-        };
-        if is_station {
-            if let Ok(out) = std::process::Command::new("lsof").args(["-ti", &format!("tcp:{}", args.port), "-sTCP:LISTEN"]).output() {
-                for pid in String::from_utf8_lossy(&out.stdout).lines().filter_map(|l| l.trim().parse::<i32>().ok()) {
-                    println!("  {} Stopping previous station (PID {})...", "ℹ".yellow(), pid);
-                    let _ = std::process::Command::new("kill").arg(pid.to_string()).status();
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-            }
-        }
-    }
-
-    // 6. Start Axum HTTP Server
-    let browser_mgr_arc = Arc::new(browser_mgr);
     let app_state = AppState {
         cdp: Arc::clone(&cdp),
+        browser_cdp,
         tab_pool,
-        browser_mgr: Arc::clone(&browser_mgr_arc),
+        browser_mgr: Arc::clone(&browser_mgr),
+        leases,
+        mesh,
+        telemetry: telemetry.clone(),
+        supervisor: supervisor.clone(),
+        recipes_dir: recipes::default_recipes_dir(),
+        gold_eval_path: recipes::default_gold_eval_path(),
+        window_seq,
         port: args.port,
         token: Arc::new(token),
         main_host: url_host(&start_url).into(),
     };
 
+    // 5. Background FSM 2 — Bounded Chrome CDP Supervisor (5s heartbeat, max 3 respawns / 5 min -> CIRCUIT_OPEN)
+    if !args.no_browser {
+        let sup_state = app_state.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(5));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                if sup_state.browser_mgr.is_running().await {
+                    sup_state.supervisor.on_probe_ok().await;
+                    continue;
+                }
+                let rogue = inspect_and_clean_singleton_lock(&sup_state.browser_mgr.profile_dir);
+                match sup_state
+                    .supervisor
+                    .on_probe_fail("Chrome CDP :9222 probe failed".to_string(), rogue)
+                    .await
+                {
+                    ProbeAction::None => {}
+                    ProbeAction::CircuitOpened => {
+                        sup_state.telemetry.record_heal(
+                            "chrome",
+                            if rogue { "rogue_chrome_no_cdp" } else { "restart_budget_exhausted" },
+                            "circuit_open",
+                            None,
+                            false,
+                        );
+                    }
+                    ProbeAction::AttemptRelaunch { backoff } => {
+                        tokio::time::sleep(backoff).await;
+                        let t0 = std::time::Instant::now();
+                        match sup_state.browser_mgr.ensure_browser_running().await {
+                            Ok(()) => {
+                                sup_state.supervisor.on_probe_ok().await;
+                                sup_state.telemetry.record_heal(
+                                    "chrome",
+                                    "cdp_offline",
+                                    "auto_relaunch",
+                                    Some(t0.elapsed().as_millis() as u64),
+                                    true,
+                                );
+                            }
+                            Err(err) => {
+                                sup_state.telemetry.record_heal(
+                                    "chrome",
+                                    "cdp_offline",
+                                    &format!("relaunch_failed: {}", err),
+                                    Some(t0.elapsed().as_millis() as u64),
+                                    false,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 6. Background FSM 3 — 15s Monotonic Ephemeral Lease & Orphan Tab-Lock Reaper
+    {
+        let reap_state = app_state.clone();
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(15));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                let live_ids: Option<Vec<String>> = reap_state
+                    .browser_mgr
+                    .get_all_targets()
+                    .await
+                    .ok()
+                    .map(|ts| ts.into_iter().map(|t| t.id).collect());
+                let expired = reap_state.leases.reap_expired(live_ids.as_deref()).await;
+                for lease in expired {
+                    if lease.ephemeral {
+                        close_tab_and_cleanup(&reap_state, &lease.target_id).await;
+                        reap_state.telemetry.record_heal(
+                            "leases",
+                            "ephemeral_expired",
+                            &format!("closed target={} agent={}", lease.target_id, lease.agent_id),
+                            None,
+                            true,
+                        );
+                    }
+                }
+            }
+        });
+    }
+
+    // 6b. Background FSM 4 — 30s Renderer JSHeapUsedSize Memory Watchdog (recycles bloated agent tabs with 0 cookie loss)
+    if std::env::var("STATION_MEM_WATCHDOG").map(|v| v != "0").unwrap_or(true) {
+        let mem_state = app_state.clone();
+        tokio::spawn(async move {
+            let policy = healer::TabMemoryWatchdogPolicy::default();
+            let mut tick = tokio::time::interval(Duration::from_secs(30));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                let targets = match mem_state.browser_mgr.get_all_targets().await {
+                    Ok(ts) => ts,
+                    Err(_) => continue,
+                };
+                for t in targets {
+                    let tier = mem_state.leases.tab_tier_for(&t.id).await;
+                    if tier == "human" || tier == "frozen" {
+                        continue; // Never auto-recycle human tabs OR wake already-frozen tabs (`S-04`)
+                    }
+                    let Some(ws) = t.websocket_debugger_url.as_deref() else {
+                        continue;
+                    };
+                    if let Ok(c) = mem_state.tab_pool.get_or_connect(&t.id, ws).await {
+                        if let Ok(heap_mb) = c.get_js_heap_used_mb().await {
+                            if policy.should_recycle(heap_mb, &tier) && t.url.starts_with("http") {
+                                let mut create_params = serde_json::json!({"url": t.url});
+                                if let Some(bctx) = mem_state.leases.browser_context_for(&t.id).await {
+                                    create_params["browserContextId"] = serde_json::json!(bctx);
+                                }
+                                if let Ok(created) = mem_state
+                                    .browser_cdp
+                                    .send_cdp("Target.createTarget", create_params, 4000)
+                                    .await
+                                {
+                                    if let Some(new_tid) = created.get("targetId").and_then(|s| s.as_str()) {
+                                        // S-04: Atomically migrate Lease (incl. taint & allowed_origins) + re-apply Agent-Fast!
+                                        let _ = mem_state.leases.rebind_target(&t.id, new_tid).await;
+                                        let _ = mem_state
+                                            .browser_cdp
+                                            .send_cdp("Target.closeTarget", serde_json::json!({"targetId": t.id}), 4000)
+                                            .await;
+                                        mem_state.tab_pool.remove(&t.id).await;
+                                        if let Ok(new_tgt) = mem_state.browser_mgr.resolve_strict_target(Some(new_tid), None).await {
+                                            if let Some(new_ws) = new_tgt.websocket_debugger_url.as_deref() {
+                                                if let Ok(nc) = mem_state.tab_pool.get_or_connect(new_tid, new_ws).await {
+                                                    let _ = nc.apply_agent_fast_blocking(&[]).await;
+                                                }
+                                            }
+                                        }
+                                        mem_state.telemetry.record_heal(
+                                            "memory_watchdog_30s",
+                                            "js_heap_exceeded",
+                                            &format!("recycled {}->{} heap_mb={:.1} (lease+blocking preserved)", t.id, new_tid, heap_mb),
+                                            None,
+                                            true,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    // 6c. Background FSM 5 — Self-Improving Loop (`evolve::run_tune` after 90s warmup, then every 60 minutes)
+    {
+        let evolve_db = app_state.telemetry.db_path.clone();
+        let evolve_recipes = app_state.recipes_dir.clone();
+        let evolve_telemetry = app_state.telemetry.clone();
+        tokio::spawn(async move {
+            let warmup_secs = std::env::var("STATION_EVOLVE_WARMUP_SECS")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(90);
+            let interval_secs = std::env::var("STATION_EVOLVE_INTERVAL_SECS")
+                .ok()
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(3600)
+                .max(60);
+
+            tokio::time::sleep(Duration::from_secs(warmup_secs)).await;
+            let mut tick = tokio::time::interval(Duration::from_secs(interval_secs));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                let db = evolve_db.clone();
+                let recipes = evolve_recipes.clone();
+                let t0 = std::time::Instant::now();
+                match tokio::task::spawn_blocking(move || evolve::run_tune(&db, &recipes, false)).await {
+                    Ok(Ok(report)) => {
+                        let elapsed_ms = t0.elapsed().as_millis() as u64;
+                        let summary = format!(
+                            "actions={} skipped_challenge_domains={}",
+                            report.actions.len(),
+                            report.skipped_challenge_domains.len()
+                        );
+                        if !report.actions.is_empty() || !report.skipped_challenge_domains.is_empty() {
+                            println!(
+                                "  [evolve] tuned actions={} skipped_domains={:?} latency_ms={}",
+                                report.actions.len(),
+                                report.skipped_challenge_domains,
+                                elapsed_ms
+                            );
+                        }
+                        evolve_telemetry.record_heal(
+                            "evolve",
+                            "periodic_tune",
+                            &summary,
+                            Some(elapsed_ms),
+                            true,
+                        );
+                    }
+                    Ok(Err(err)) => {
+                        eprintln!("  [evolve] periodic run_tune error: {}", err);
+                        evolve_telemetry.record_heal(
+                            "evolve",
+                            "periodic_tune_error",
+                            &err,
+                            Some(t0.elapsed().as_millis() as u64),
+                            false,
+                        );
+                    }
+                    Err(join_err) => {
+                        eprintln!("  [evolve] background task panicked/cancelled: {}", join_err);
+                    }
+                }
+            }
+        });
+    }
+
+    // 7. Start Axum HTTP Server with graceful SIGTERM/SIGINT drain + ephemeral window cleanup
+    let shutdown_state = app_state.clone();
     let router = create_router(app_state);
-    let listener = match TcpListener::bind(&addr).await {
-        Ok(l) => l,
-        Err(e) => {
-            eprintln!("  {} Failed to bind to {}: {}", "✖".red(), addr, e);
-            eprintln!("  {} Another program holds the port. Use --port <PORT> (--force only replaces an older station).", "ℹ".yellow());
-            return Err(e.into());
-        }
-    };
 
     println!();
-    println!("  {} Station Ready! Listening on http://{}", "🚀".green(), addr.bold());
-    println!("  {} Primitives: /snapshot · /act · /read · /upload · /screenshot · /command", "💡".cyan());
+    println!("  {} Station v{} Ready! Listening on http://{}", "🚀".green(), env!("CARGO_PKG_VERSION"), addr.bold());
+    println!("  {} Primitives: /health · /windows · /leases · /recipe/run · /cookies/export · /telemetry/summary · /evolve/tune", "💡".cyan());
     println!();
 
-    axum::serve(listener, router).await?;
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            #[cfg(unix)]
+            {
+                let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                    .expect("install SIGTERM handler");
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = sigterm.recv() => {}
+                }
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = tokio::signal::ctrl_c().await;
+            }
+            let ephs = shutdown_state.leases.take_all_ephemeral().await;
+            for lease in ephs {
+                close_tab_and_cleanup(&shutdown_state, &lease.target_id).await;
+            }
+        })
+        .await?;
 
     Ok(())
 }
