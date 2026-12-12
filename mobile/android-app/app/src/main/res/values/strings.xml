@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_description">Phone Station v2 local Accessibility engine (WebView-free, Day-1 banking denylist, local redaction).</string>
+</resources>

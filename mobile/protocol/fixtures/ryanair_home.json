@@ -1,0 +1,217 @@
+{
+  "ok": true,
+  "package": "com.ryanair.cheapflights",
+  "latency_ms": 34.72,
+  "raw_node_count": 41,
+  "ref_count": 13,
+  "clickable_count": 4,
+  "unlabeled_clickable": 0,
+  "unlabeled_clickable_pct": 0,
+  "redacted_count": 0,
+  "is_checkout_screen": false,
+  "screen_hash": "ce405c7306a6d2f2",
+  "snapshot_text": "Package: com.ryanair.cheapflights | RawNodes: 41 -> Refs: 13 | Clickable: 4 (Unlabeled: 0)\n---\n[@e1] button \"Edge panels\" #trigger_layout_container [click] (1046,684)\n[@e2] framelayout \"Edge panels\" #trigger_layout [] (1074,684)\n[@e3] text \"Good morning!\" [] (308,357)\n[@e4] text \"Sign up and log in to enjoy benefits:\" [] (506,458)\n[@e5] text \"Faster bookings\" [] (619,590)\n[@e6] text \"Faster check-in\" [] (619,697)\n[@e7] text \"Save searches\" [] (619,804)\n[@e8] button \"Log in\" [click] (540,1836)\n[@e9] text \"Log in\" [] (540,1836)\n[@e10] button \"Sign up\" [click] (540,2001)\n[@e11] text \"Sign up\" [] (540,2001)\n[@e12] button \"Continue as guest\" [click] (540,2140)\n[@e13] text \"Continue as guest\" [] (540,2139)",
+  "elements": [
+    {
+      "ref": "e1",
+      "role": "button",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout_container",
+      "bounds": [
+        1013,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1046,
+        684
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e2",
+      "role": "framelayout",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout",
+      "bounds": [
+        1069,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1074,
+        684
+      ]
+    },
+    {
+      "ref": "e3",
+      "role": "text",
+      "label": "Good morning!",
+      "bounds": [
+        63,
+        314,
+        554,
+        401
+      ],
+      "center": [
+        308,
+        357
+      ]
+    },
+    {
+      "ref": "e4",
+      "role": "text",
+      "label": "Sign up and log in to enjoy benefits:",
+      "bounds": [
+        63,
+        422,
+        949,
+        495
+      ],
+      "center": [
+        506,
+        458
+      ]
+    },
+    {
+      "ref": "e5",
+      "role": "text",
+      "label": "Faster bookings",
+      "bounds": [
+        158,
+        558,
+        1080,
+        623
+      ],
+      "center": [
+        619,
+        590
+      ]
+    },
+    {
+      "ref": "e6",
+      "role": "text",
+      "label": "Faster check-in",
+      "bounds": [
+        158,
+        665,
+        1080,
+        730
+      ],
+      "center": [
+        619,
+        697
+      ]
+    },
+    {
+      "ref": "e7",
+      "role": "text",
+      "label": "Save searches",
+      "bounds": [
+        158,
+        772,
+        1080,
+        837
+      ],
+      "center": [
+        619,
+        804
+      ]
+    },
+    {
+      "ref": "e8",
+      "role": "button",
+      "label": "Log in",
+      "bounds": [
+        42,
+        1773,
+        1038,
+        1899
+      ],
+      "center": [
+        540,
+        1836
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e9",
+      "role": "text",
+      "label": "Log in",
+      "bounds": [
+        479,
+        1806,
+        602,
+        1866
+      ],
+      "center": [
+        540,
+        1836
+      ]
+    },
+    {
+      "ref": "e10",
+      "role": "button",
+      "label": "Sign up",
+      "bounds": [
+        42,
+        1938,
+        1038,
+        2064
+      ],
+      "center": [
+        540,
+        2001
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e11",
+      "role": "text",
+      "label": "Sign up",
+      "bounds": [
+        464,
+        1971,
+        616,
+        2031
+      ],
+      "center": [
+        540,
+        2001
+      ]
+    },
+    {
+      "ref": "e12",
+      "role": "button",
+      "label": "Continue as guest",
+      "bounds": [
+        317,
+        2077,
+        764,
+        2203
+      ],
+      "center": [
+        540,
+        2140
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e13",
+      "role": "text",
+      "label": "Continue as guest",
+      "bounds": [
+        380,
+        2110,
+        701,
+        2169
+      ],
+      "center": [
+        540,
+        2139
+      ]
+    }
+  ]
+}

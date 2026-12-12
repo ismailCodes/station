@@ -1,0 +1,28 @@
+{
+  "manifest_version": 2,
+  "name": "Station v3 Native Runtime",
+  "version": "3.0.0",
+  "description": "Zero-mutation WeakMap @eN DOM snapshot, Open Shadow DOM piercer, and incremental diff engine for Phone Station GeckoView.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "station@phonestation.dev"
+    }
+  },
+  "permissions": [
+    "nativeMessaging",
+    "geckoViewAddons",
+    "tabs",
+    "<all_urls>"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_end",
+      "all_frames": false
+    }
+  ]
+}

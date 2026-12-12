@@ -1,0 +1,683 @@
+{
+  "ok": true,
+  "package": "com.android.chrome",
+  "latency_ms": 71.15,
+  "raw_node_count": 161,
+  "ref_count": 41,
+  "clickable_count": 29,
+  "unlabeled_clickable": 4,
+  "unlabeled_clickable_pct": 13.8,
+  "redacted_count": 0,
+  "is_checkout_screen": false,
+  "screen_hash": "8e43f0f9f562bc19",
+  "snapshot_text": "Package: com.android.chrome | RawNodes: 161 -> Refs: 41 | Clickable: 29 (Unlabeled: 4)\n---\n[@e1] button \"Edge panels\" #trigger_layout_container [click] (1046,684)\n[@e2] framelayout \"Edge panels\" #trigger_layout [] (1074,684)\n[@e3] button (unlabeled) #yDmH0d [click] (540,1367)\n[@e4] text \"Flight search\" [] (540,539)\n[@e5] button \"Round trip\" [click] (236,564)\n[@e6] button \"1 passenger, change number of passengers.\" [click] (544,564)\n[@e7] button \"Economy\" [click] (806,564)\n[@e8] input \"Casablanca\" [click,edit] (286,697)\n[@e9] button \"Swap origin and destination.\" [click] (539,697)\n[@e10] input \"Paris\" [click,edit] (793,697)\n[@e11] button \"Departure Thu, Jan 21\" [click] (345,854)\n[@e12] button \"Return Wed, Jan 27\" [click] (787,854)\n[@e13] text \"Filters\" [] (540,947)\n[@e14] button \"All filters\" [click] (202,1001)\n[@e15] button (unlabeled) [click] (478,1001)\n[@e16] button (unlabeled) [click] (750,1001)\n[@e17] button (unlabeled) [click] (992,1001)\n[@e18] text \"Search results\" [] (540,1157)\n[@e19] text \"7 results returned.\" [] (540,1157)\n[@e20] button \"Best\" #Oacf4b [click] (292,1232)\n[@e21] button \"Cheapest from 1605 Moroccan dirhams\" #M7sBEb [click] (787,1232)\n[@e22] text \"Price insights\" [] (539,1442)\n[@e23] text \"Prices are currently low — MAD 355 cheaper than usual for your search\" #ucc-5 [] (540,1516)\n[@e24] button \"View price history\" [click] (946,1448)\n[@e25] view \"Top departing flights\" [focused] (409,1728)\n[@e26] text \"Ranked based on price and convenience\" [] (380,1786)\n[@e27] button \"Learn more about ranking\" [click] (745,1790)\n[@e28] button \"Top flights\" [click] (879,1887)\n[@e29] text \"Top flights\" [] (847,1887)\n[@e30] button \"From 1758 Moroccan dirhams round trip total.This price does not include overhead\" [click] (540,2089)\n[@e31] button \"DATES\" [click] (286,2271)\n[@e32] button \"PRICE GRAPH\" [click] (793,2271)\n[@e33] button \"Open the home page\" #home_button [click] (63,161)\n[@e34] input \"google.com/travel/flights?q=Flights+from+CMN+to+ORY\" #url_bar [click,edit] (419,161)\n[@e35] button \"Share\" #optional_toolbar_button [click] (759,161)\n[@e36] button \"See 8 tabs\" #tab_switcher_button [click] (891,161)\n[@e37] button \"Customize and control Google Chrome\" #menu_button [click] (1017,161)\n[@e38] text \"Translate page?\" #message_title [] (423,286)\n[@e39] text \"English to French\" #message_description [] (423,356)\n[@e40] button \"More options in the Translate page?\" #message_secondary_button [click] (741,316)\n[@e41] button \"Translate\" #message_primary_button [click] (922,316)",
+  "elements": [
+    {
+      "ref": "e1",
+      "role": "button",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout_container",
+      "bounds": [
+        1013,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1046,
+        684
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e2",
+      "role": "framelayout",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout",
+      "bounds": [
+        1069,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1074,
+        684
+      ]
+    },
+    {
+      "ref": "e3",
+      "role": "button",
+      "label": "",
+      "resource_id": "yDmH0d",
+      "bounds": [
+        0,
+        461,
+        1080,
+        2274
+      ],
+      "center": [
+        540,
+        1367
+      ],
+      "clickable": true,
+      "unlabeled": true
+    },
+    {
+      "ref": "e4",
+      "role": "text",
+      "label": "Flight search",
+      "bounds": [
+        0,
+        508,
+        1080,
+        571
+      ],
+      "center": [
+        540,
+        539
+      ]
+    },
+    {
+      "ref": "e5",
+      "role": "button",
+      "label": "Round trip",
+      "bounds": [
+        42,
+        515,
+        430,
+        613
+      ],
+      "center": [
+        236,
+        564
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e6",
+      "role": "button",
+      "label": "1 passenger, change number of passengers.",
+      "bounds": [
+        435,
+        515,
+        653,
+        613
+      ],
+      "center": [
+        544,
+        564
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e7",
+      "role": "button",
+      "label": "Economy",
+      "bounds": [
+        658,
+        515,
+        955,
+        613
+      ],
+      "center": [
+        806,
+        564
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e8",
+      "role": "input",
+      "label": "Casablanca",
+      "bounds": [
+        42,
+        634,
+        530,
+        760
+      ],
+      "center": [
+        286,
+        697
+      ],
+      "clickable": true,
+      "editable": true
+    },
+    {
+      "ref": "e9",
+      "role": "button",
+      "label": "Swap origin and destination.",
+      "bounds": [
+        475,
+        634,
+        603,
+        760
+      ],
+      "center": [
+        539,
+        697
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e10",
+      "role": "input",
+      "label": "Paris",
+      "bounds": [
+        548,
+        634,
+        1039,
+        760
+      ],
+      "center": [
+        793,
+        697
+      ],
+      "clickable": true,
+      "editable": true
+    },
+    {
+      "ref": "e11",
+      "role": "button",
+      "label": "Departure Thu, Jan 21",
+      "bounds": [
+        147,
+        802,
+        543,
+        907
+      ],
+      "center": [
+        345,
+        854
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e12",
+      "role": "button",
+      "label": "Return Wed, Jan 27",
+      "bounds": [
+        535,
+        802,
+        1039,
+        907
+      ],
+      "center": [
+        787,
+        854
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e13",
+      "role": "text",
+      "label": "Filters",
+      "bounds": [
+        0,
+        914,
+        1080,
+        980
+      ],
+      "center": [
+        540,
+        947
+      ]
+    },
+    {
+      "ref": "e14",
+      "role": "button",
+      "label": "All filters",
+      "bounds": [
+        42,
+        956,
+        362,
+        1046
+      ],
+      "center": [
+        202,
+        1001
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e15",
+      "role": "button",
+      "label": "",
+      "bounds": [
+        359,
+        956,
+        598,
+        1046
+      ],
+      "center": [
+        478,
+        1001
+      ],
+      "clickable": true,
+      "unlabeled": true
+    },
+    {
+      "ref": "e16",
+      "role": "button",
+      "label": "",
+      "bounds": [
+        614,
+        956,
+        887,
+        1046
+      ],
+      "center": [
+        750,
+        1001
+      ],
+      "clickable": true,
+      "unlabeled": true
+    },
+    {
+      "ref": "e17",
+      "role": "button",
+      "label": "",
+      "bounds": [
+        905,
+        956,
+        1080,
+        1046
+      ],
+      "center": [
+        992,
+        1001
+      ],
+      "clickable": true,
+      "unlabeled": true
+    },
+    {
+      "ref": "e18",
+      "role": "text",
+      "label": "Search results",
+      "bounds": [
+        0,
+        1124,
+        1080,
+        1190
+      ],
+      "center": [
+        540,
+        1157
+      ]
+    },
+    {
+      "ref": "e19",
+      "role": "text",
+      "label": "7 results returned.",
+      "bounds": [
+        0,
+        1124,
+        1080,
+        1190
+      ],
+      "center": [
+        540,
+        1157
+      ]
+    },
+    {
+      "ref": "e20",
+      "role": "button",
+      "label": "Best",
+      "resource_id": "Oacf4b",
+      "bounds": [
+        42,
+        1145,
+        543,
+        1319
+      ],
+      "center": [
+        292,
+        1232
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e21",
+      "role": "button",
+      "label": "Cheapest from 1605 Moroccan dirhams",
+      "resource_id": "M7sBEb",
+      "bounds": [
+        535,
+        1145,
+        1039,
+        1319
+      ],
+      "center": [
+        787,
+        1232
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e22",
+      "role": "text",
+      "label": "Price insights",
+      "bounds": [
+        42,
+        1411,
+        1036,
+        1474
+      ],
+      "center": [
+        539,
+        1442
+      ]
+    },
+    {
+      "ref": "e23",
+      "role": "text",
+      "label": "Prices are currently low — MAD 355 cheaper than usual for your search",
+      "resource_id": "ucc-5",
+      "bounds": [
+        196,
+        1411,
+        884,
+        1621
+      ],
+      "center": [
+        540,
+        1516
+      ]
+    },
+    {
+      "ref": "e24",
+      "role": "button",
+      "label": "View price history",
+      "bounds": [
+        892,
+        1395,
+        1000,
+        1502
+      ],
+      "center": [
+        946,
+        1448
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e25",
+      "role": "view",
+      "label": "Top departing flights",
+      "bounds": [
+        42,
+        1655,
+        777,
+        1802
+      ],
+      "center": [
+        409,
+        1728
+      ],
+      "focused": true
+    },
+    {
+      "ref": "e26",
+      "role": "text",
+      "label": "Ranked based on price and convenience",
+      "bounds": [
+        42,
+        1762,
+        719,
+        1810
+      ],
+      "center": [
+        380,
+        1786
+      ]
+    },
+    {
+      "ref": "e27",
+      "role": "button",
+      "label": "Learn more about ranking",
+      "bounds": [
+        714,
+        1760,
+        777,
+        1820
+      ],
+      "center": [
+        745,
+        1790
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e28",
+      "role": "button",
+      "label": "Top flights",
+      "bounds": [
+        719,
+        1838,
+        1039,
+        1936
+      ],
+      "center": [
+        879,
+        1887
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e29",
+      "role": "text",
+      "label": "Top flights",
+      "bounds": [
+        740,
+        1859,
+        955,
+        1915
+      ],
+      "center": [
+        847,
+        1887
+      ]
+    },
+    {
+      "ref": "e30",
+      "role": "button",
+      "label": "From 1758 Moroccan dirhams round trip total.This price does not include overhead",
+      "bounds": [
+        42,
+        1949,
+        1039,
+        2230
+      ],
+      "center": [
+        540,
+        2089
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e31",
+      "role": "button",
+      "label": "DATES",
+      "bounds": [
+        42,
+        2269,
+        530,
+        2274
+      ],
+      "center": [
+        286,
+        2271
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e32",
+      "role": "button",
+      "label": "PRICE GRAPH",
+      "bounds": [
+        551,
+        2269,
+        1036,
+        2274
+      ],
+      "center": [
+        793,
+        2271
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e33",
+      "role": "button",
+      "label": "Open the home page",
+      "resource_id": "home_button",
+      "bounds": [
+        0,
+        88,
+        126,
+        235
+      ],
+      "center": [
+        63,
+        161
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e34",
+      "role": "input",
+      "label": "google.com/travel/flights?q=Flights+from+CMN+to+ORY",
+      "resource_id": "url_bar",
+      "bounds": [
+        147,
+        88,
+        691,
+        235
+      ],
+      "center": [
+        419,
+        161
+      ],
+      "clickable": true,
+      "editable": true
+    },
+    {
+      "ref": "e35",
+      "role": "button",
+      "label": "Share",
+      "resource_id": "optional_toolbar_button",
+      "bounds": [
+        691,
+        88,
+        828,
+        235
+      ],
+      "center": [
+        759,
+        161
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e36",
+      "role": "button",
+      "label": "See 8 tabs",
+      "resource_id": "tab_switcher_button",
+      "bounds": [
+        828,
+        88,
+        954,
+        235
+      ],
+      "center": [
+        891,
+        161
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e37",
+      "role": "button",
+      "label": "Customize and control Google Chrome",
+      "resource_id": "menu_button",
+      "bounds": [
+        954,
+        88,
+        1080,
+        235
+      ],
+      "center": [
+        1017,
+        161
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e38",
+      "role": "text",
+      "label": "Translate page?",
+      "resource_id": "message_title",
+      "bounds": [
+        168,
+        246,
+        678,
+        326
+      ],
+      "center": [
+        423,
+        286
+      ]
+    },
+    {
+      "ref": "e39",
+      "role": "text",
+      "label": "English to French",
+      "resource_id": "message_description",
+      "bounds": [
+        168,
+        326,
+        678,
+        387
+      ],
+      "center": [
+        423,
+        356
+      ]
+    },
+    {
+      "ref": "e40",
+      "role": "button",
+      "label": "More options in the Translate page?",
+      "resource_id": "message_secondary_button",
+      "bounds": [
+        678,
+        253,
+        804,
+        379
+      ],
+      "center": [
+        741,
+        316
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e41",
+      "role": "button",
+      "label": "Translate",
+      "resource_id": "message_primary_button",
+      "bounds": [
+        807,
+        214,
+        1038,
+        419
+      ],
+      "center": [
+        922,
+        316
+      ],
+      "clickable": true
+    }
+  ]
+}

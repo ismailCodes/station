@@ -1,0 +1,172 @@
+{
+  "ok": true,
+  "package": "com.ryanair.cheapflights",
+  "latency_ms": 39.75,
+  "raw_node_count": 32,
+  "ref_count": 10,
+  "clickable_count": 4,
+  "unlabeled_clickable": 0,
+  "unlabeled_clickable_pct": 0,
+  "redacted_count": 0,
+  "is_checkout_screen": false,
+  "screen_hash": "465a250aeb1cc56b",
+  "snapshot_text": "Package: com.ryanair.cheapflights | RawNodes: 32 -> Refs: 10 | Clickable: 4 (Unlabeled: 0)\n---\n[@e1] button \"Edge panels\" #trigger_layout_container [click] (1046,684)\n[@e2] framelayout \"Edge panels\" #trigger_layout [] (1074,684)\n[@e3] text \"We value your privacy\" [] (540,742)\n[@e4] text \"By clicking \"Yes, I agree\", you agree to Ryanair using tracking technology to improve your browsing experience\" [] (540,1005)\n[@e5] button \"Yes, I agree\" [click] (540,1805)\n[@e6] text \"Yes, I agree\" [] (540,1805)\n[@e7] button \"No, thanks\" [click] (540,1959)\n[@e8] text \"No, thanks\" [] (540,1959)\n[@e9] button \"View preference settings\" [click] (540,2113)\n[@e10] text \"View preference settings\" [] (540,2113)",
+  "elements": [
+    {
+      "ref": "e1",
+      "role": "button",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout_container",
+      "bounds": [
+        1013,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1046,
+        684
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e2",
+      "role": "framelayout",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout",
+      "bounds": [
+        1069,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1074,
+        684
+      ]
+    },
+    {
+      "ref": "e3",
+      "role": "text",
+      "label": "We value your privacy",
+      "bounds": [
+        42,
+        701,
+        1038,
+        783
+      ],
+      "center": [
+        540,
+        742
+      ]
+    },
+    {
+      "ref": "e4",
+      "role": "text",
+      "label": "By clicking \"Yes, I agree\", you agree to Ryanair using tracking technology to improve your browsing experience",
+      "bounds": [
+        42,
+        825,
+        1038,
+        1185
+      ],
+      "center": [
+        540,
+        1005
+      ]
+    },
+    {
+      "ref": "e5",
+      "role": "button",
+      "label": "Yes, I agree",
+      "bounds": [
+        42,
+        1742,
+        1038,
+        1868
+      ],
+      "center": [
+        540,
+        1805
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e6",
+      "role": "text",
+      "label": "Yes, I agree",
+      "bounds": [
+        423,
+        1775,
+        657,
+        1835
+      ],
+      "center": [
+        540,
+        1805
+      ]
+    },
+    {
+      "ref": "e7",
+      "role": "button",
+      "label": "No, thanks",
+      "bounds": [
+        42,
+        1896,
+        1038,
+        2022
+      ],
+      "center": [
+        540,
+        1959
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e8",
+      "role": "text",
+      "label": "No, thanks",
+      "bounds": [
+        433,
+        1929,
+        648,
+        1989
+      ],
+      "center": [
+        540,
+        1959
+      ]
+    },
+    {
+      "ref": "e9",
+      "role": "button",
+      "label": "View preference settings",
+      "bounds": [
+        42,
+        2050,
+        1038,
+        2176
+      ],
+      "center": [
+        540,
+        2113
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e10",
+      "role": "text",
+      "label": "View preference settings",
+      "bounds": [
+        291,
+        2083,
+        790,
+        2143
+      ],
+      "center": [
+        540,
+        2113
+      ]
+    }
+  ]
+}

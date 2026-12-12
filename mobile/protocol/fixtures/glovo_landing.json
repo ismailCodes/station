@@ -1,0 +1,163 @@
+{
+  "ok": true,
+  "package": "com.google.android.gms",
+  "latency_ms": 31.33,
+  "raw_node_count": 32,
+  "ref_count": 9,
+  "clickable_count": 3,
+  "unlabeled_clickable": 0,
+  "unlabeled_clickable_pct": 0,
+  "redacted_count": 0,
+  "is_checkout_screen": false,
+  "screen_hash": "20dbe1b61f996592",
+  "snapshot_text": "Package: com.google.android.gms | RawNodes: 32 -> Refs: 9 | Clickable: 3 (Unlabeled: 0)\n---\n[@e1] button \"Edge panels\" #trigger_layout_container [click] (1046,684)\n[@e2] framelayout \"Edge panels\" #trigger_layout [] (1074,684)\n[@e3] text \"For a better experience, your device will need to use Location Accuracy\" #message [] (540,531)\n[@e4] text \"The following settings should be on:\" #details_start [] (473,695)\n[@e5] text \"Device location\" #text [] (394,790)\n[@e6] text \"Location Accuracy, which provides more accurate location for apps and services. To do this, Google periodicall\" #text [] (592,1248)\n[@e7] text \"You can change this at any time in location settings. Manage settings or learn more\" #details_end [] (540,1719)\n[@e8] button \"No thanks\" #button2 [click] (468,1869)\n[@e9] button \"Turn on\" #button1 [click] (781,1869)",
+  "elements": [
+    {
+      "ref": "e1",
+      "role": "button",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout_container",
+      "bounds": [
+        1013,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1046,
+        684
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e2",
+      "role": "framelayout",
+      "label": "Edge panels",
+      "resource_id": "trigger_layout",
+      "bounds": [
+        1069,
+        513,
+        1080,
+        855
+      ],
+      "center": [
+        1074,
+        684
+      ]
+    },
+    {
+      "ref": "e3",
+      "role": "text",
+      "label": "For a better experience, your device will need to use Location Accuracy",
+      "resource_id": "message",
+      "bounds": [
+        91,
+        435,
+        989,
+        627
+      ],
+      "center": [
+        540,
+        531
+      ]
+    },
+    {
+      "ref": "e4",
+      "role": "text",
+      "label": "The following settings should be on:",
+      "resource_id": "details_start",
+      "bounds": [
+        154,
+        669,
+        793,
+        722
+      ],
+      "center": [
+        473,
+        695
+      ]
+    },
+    {
+      "ref": "e5",
+      "role": "text",
+      "label": "Device location",
+      "resource_id": "text",
+      "bounds": [
+        259,
+        764,
+        529,
+        817
+      ],
+      "center": [
+        394,
+        790
+      ]
+    },
+    {
+      "ref": "e6",
+      "role": "text",
+      "label": "Location Accuracy, which provides more accurate location for apps and services. To do this, Google periodicall",
+      "resource_id": "text",
+      "bounds": [
+        259,
+        869,
+        926,
+        1627
+      ],
+      "center": [
+        592,
+        1248
+      ]
+    },
+    {
+      "ref": "e7",
+      "role": "text",
+      "label": "You can change this at any time in location settings. Manage settings or learn more",
+      "resource_id": "details_end",
+      "bounds": [
+        154,
+        1669,
+        926,
+        1769
+      ],
+      "center": [
+        540,
+        1719
+      ]
+    },
+    {
+      "ref": "e8",
+      "role": "button",
+      "label": "No thanks",
+      "resource_id": "button2",
+      "bounds": [
+        311,
+        1806,
+        626,
+        1932
+      ],
+      "center": [
+        468,
+        1869
+      ],
+      "clickable": true
+    },
+    {
+      "ref": "e9",
+      "role": "button",
+      "label": "Turn on",
+      "resource_id": "button1",
+      "bounds": [
+        648,
+        1806,
+        915,
+        1932
+      ],
+      "center": [
+        781,
+        1869
+      ],
+      "clickable": true
+    }
+  ]
+}
