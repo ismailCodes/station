@@ -1,0 +1,117 @@
+{
+  "timestamp_utc": "2026-12-11T01:16:19Z",
+  "live_pages": [
+    {
+      "title": "Statistics - Analytics Dashboard",
+      "url": "https://analytics.example.com/statistics",
+      "oopif_sessions_attached": 0,
+      "oopif_ax_nodes_sampled": 0,
+      "baseline_dom_rs": {
+        "p50_ms": 3.04,
+        "p95_ms": 4.88,
+        "elements": 62,
+        "avg_bytes": 2264
+      },
+      "candidate_b_iso_weakmap": {
+        "p50_ms": 0.97,
+        "p95_ms": 2.08,
+        "elements": 62,
+        "full_bytes": 1630,
+        "steady_diff_bytes": 0
+      },
+      "candidate_c_native_ax": {
+        "p50_ms": 14.39,
+        "p95_ms": 29.6,
+        "elements": 63,
+        "raw_ax_nodes": 1650,
+        "full_bytes": 1921,
+        "steady_diff_bytes": 0
+      },
+      "stealth_audit": {
+        "webdriver": false,
+        "dom_station_refs": 62,
+        "beforeunload_guard": false,
+        "addEventListener_native": true
+      },
+      "runtime_enable_frames_sent": 0
+    },
+    {
+      "title": "Inbox - user@example.com - Mail",
+      "url": "https://mail.google.com/mail/u/1/#inbox",
+      "oopif_sessions_attached": 9,
+      "oopif_ax_nodes_sampled": 161,
+      "baseline_dom_rs": {
+        "p50_ms": 3.32,
+        "p95_ms": 7.57,
+        "elements": 150,
+        "avg_bytes": 10485
+      },
+      "candidate_b_iso_weakmap": {
+        "p50_ms": 2.52,
+        "p95_ms": 3.46,
+        "elements": 150,
+        "full_bytes": 8930,
+        "steady_diff_bytes": 0
+      },
+      "candidate_c_native_ax": {
+        "p50_ms": 40.25,
+        "p95_ms": 62.29,
+        "elements": 200,
+        "raw_ax_nodes": 3166,
+        "full_bytes": 12895,
+        "steady_diff_bytes": 0
+      },
+      "stealth_audit": {
+        "webdriver": false,
+        "dom_station_refs": 0,
+        "beforeunload_guard": false,
+        "addEventListener_native": true
+      },
+      "runtime_enable_frames_sent": 0
+    },
+    {
+      "title": "Google Gemini",
+      "url": "https://gemini.google.com/app",
+      "oopif_sessions_attached": 0,
+      "oopif_ax_nodes_sampled": 0,
+      "baseline_dom_rs": {
+        "p50_ms": 1.22,
+        "p95_ms": 4.37,
+        "elements": 29,
+        "avg_bytes": 1245
+      },
+      "candidate_b_iso_weakmap": {
+        "p50_ms": 1.02,
+        "p95_ms": 2.36,
+        "elements": 29,
+        "full_bytes": 972,
+        "steady_diff_bytes": 0
+      },
+      "candidate_c_native_ax": {
+        "p50_ms": 7.33,
+        "p95_ms": 14.22,
+        "elements": 28,
+        "raw_ax_nodes": 414,
+        "full_bytes": 1019,
+        "steady_diff_bytes": 0
+      },
+      "stealth_audit": {
+        "webdriver": false,
+        "dom_station_refs": 0,
+        "beforeunload_guard": false,
+        "addEventListener_native": false
+      },
+      "runtime_enable_frames_sent": 0
+    }
+  ],
+  "shadow_iframe_trusted_test": {
+    "baseline_sees_open_shadow": false,
+    "baseline_sees_closed_shadow": false,
+    "baseline_sees_iframe": false,
+    "ax_sees_open_shadow": true,
+    "ax_sees_closed_shadow": true,
+    "ax_sees_iframe": false,
+    "js_click_isTrusted": false,
+    "cdp_input_isTrusted": true
+  }
+}

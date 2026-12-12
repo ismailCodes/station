@@ -8,7 +8,7 @@
   },
   "benchmarks": {
     "rust_gemini_station": {
-      "engine": "Flossi Gemini Station (Rust + Tokio CDP)",
+      "engine": "Station (Rust + Tokio CDP)",
       "tech": "Rust (M3 Pro Native ARM64) + Tokio-Tungstenite + Axum",
       "iterations": 100,
       "client_rtt": {

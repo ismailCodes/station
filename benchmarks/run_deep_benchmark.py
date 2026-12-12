@@ -2,7 +2,7 @@
 """run_deep_benchmark.py — Comprehensive Empirical Benchmark of Browser Automation Engines.
 
 Compares:
-1. Flossi Gemini Station (Native Rust + Tokio CDP)
+1. Station (Native Rust + Tokio CDP)
 2. Direct Python Async WebSocket to Chrome CDP (Port 9222)
 3. Node.js Direct RPC (OpenCLI Architecture)
 4. Subprocess CLI Spawning (Traditional CLI wrappers)
@@ -30,7 +30,7 @@ OUTPUT_JSON = os.path.join(HERE, "benchmark_evidence.json")
 DEFAULT_RUST_BIN = os.path.abspath(os.path.join(HERE, "..", "daemon", "target", "release", "station"))
 
 def benchmark_rust_station(iterations=100):
-    print(f"[*] Benchmarking Flossi Gemini Station (Rust Engine, Port 19825) across {iterations} runs...")
+    print(f"[*] Benchmarking Station (Rust Engine, Port 19825) across {iterations} runs...")
     url = "http://127.0.0.1:19825/command"
     latencies_client = []
     latencies_internal = []
@@ -61,7 +61,7 @@ def benchmark_rust_station(iterations=100):
                 latencies_internal.append(data["latency_ms"])
 
     return {
-        "engine": "Flossi Gemini Station (Rust + Tokio CDP)",
+        "engine": "Station (Rust + Tokio CDP)",
         "tech": "Rust (M3 Pro Native ARM64) + Tokio-Tungstenite + Axum",
         "iterations": iterations,
         "client_rtt": summarize(latencies_client),
@@ -202,7 +202,7 @@ def summarize(arr):
 
 async def main():
     print("=" * 65)
-    print("🚀 FLOSSI DEEP EMPIRICAL BENCHMARK SUITE")
+    print("🚀 STATION DEEP EMPIRICAL BENCHMARK SUITE")
     print("=" * 65)
 
     rust_bench = benchmark_rust_station(iterations=100)

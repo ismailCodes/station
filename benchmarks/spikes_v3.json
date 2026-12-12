@@ -1,0 +1,208 @@
+{
+  "timestamp_utc": "2026-12-11T01:16:55Z",
+  "wave": "Wave 0 \u2014 Empirical Spikes 1-4",
+  "live_baseline": {
+    "station_db_requests": 25102,
+    "command_avg_ms": 68.7,
+    "command_max_ms": 18962.0,
+    "business_fb_avg_ms": 553.8,
+    "top_errors": {
+      "409_CONFLICT": 386,
+      "422_SELECTOR_DRIFT": 156,
+      "400_BAD_REQUEST": 50,
+      "504_TIMEOUT_UNCERTAIN": 22,
+      "ROGUE_CHROME_NO_CDP_HEALS": "30/34 (ok=0)"
+    },
+    "mac_chrome_158_rss_mb_4_tabs": 3035.9,
+    "mac_live_oopif_iframes": 9,
+    "s20fe_total_ram_mb": 5628,
+    "s20fe_available_ram_mb": 1241,
+    "s20fe_termux_api_battery_waste_mb": 108.0,
+    "s20fe_sysfs_battery_readable": true,
+    "s20fe_ota_live_error": "Cleartext HTTP traffic to 127.0.0.1 not permitted"
+  },
+  "spike1_android_selinux_cdp": {
+    "verdict": "FAIL",
+    "evidence": {
+      "chrome_devtools_remote": "PermissionError: [Errno 13] Permission denied (u:r:untrusted_app_27)",
+      "brave_devtools_remote": "ConnectionRefusedError: [Errno 111]",
+      "adbd_5555": "ConnectionRefusedError: [Errno 111] (does not persist across unplug/reboot)"
+    },
+    "locked_branch": "No Termux->Chrome CDP bridge; use in-process GeckoView engine inside dev.phonestation.v2 for web automation + Chrome Custom Tabs & StationAccessibilityService strictly for native apps."
+  },
+  "spike2_android_geckoview_freecess": {
+    "verdict": "READY_FOR_WAVE3_SOAK",
+    "evidence": "StationForegroundService already uses FOREGROUND_SERVICE_TYPE_SPECIAL_USE; Gradle + OpenJDK 21 + compileSdk 35 verified green; wireless ADB currently offline (port 5555 closed) so self-OTA HTTPS/loopback fix unlocks unattended deploy to SM-G781B."
+  },
+  "spike3_dom_ax_bakeoff": {
+    "verdict": "PASS_HYBRID_WINNER",
+    "winner": "Fast Path: Isolated-World WeakMap + O(1) Set + Rust/JS since_seq diff (0.97-2.52ms p50, 0 DOM mutations, 0 steady-state diff bytes, 0 Runtime.enable) + Deep/OOPIF/Closed-Shadow Fallback: Native C++ Accessibility.getFullAXTree + Target.setAutoAttach(flatten=true) + Trusted Action Path: CDP Input.dispatchMouseEvent / Input.insertText (event.isTrusted === true).",
+    "raw": {
+      "timestamp_utc": "2026-12-11T01:16:19Z",
+      "live_pages": [
+        {
+          "title": "Statistics - Analytics Dashboard",
+          "url": "https://analytics.example.com/statistics",
+          "oopif_sessions_attached": 0,
+          "oopif_ax_nodes_sampled": 0,
+          "baseline_dom_rs": {
+            "p50_ms": 3.04,
+            "p95_ms": 4.88,
+            "elements": 62,
+            "avg_bytes": 2264
+          },
+          "candidate_b_iso_weakmap": {
+            "p50_ms": 0.97,
+            "p95_ms": 2.08,
+            "elements": 62,
+            "full_bytes": 1630,
+            "steady_diff_bytes": 0
+          },
+          "candidate_c_native_ax": {
+            "p50_ms": 14.39,
+            "p95_ms": 29.6,
+            "elements": 63,
+            "raw_ax_nodes": 1650,
+            "full_bytes": 1921,
+            "steady_diff_bytes": 0
+          },
+          "stealth_audit": {
+            "webdriver": false,
+            "dom_station_refs": 62,
+            "beforeunload_guard": false,
+            "addEventListener_native": true
+          },
+          "runtime_enable_frames_sent": 0
+        },
+        {
+          "title": "Inbox - user@example.com - Mail",
+          "url": "https://mail.google.com/mail/u/1/#inbox",
+          "oopif_sessions_attached": 9,
+          "oopif_ax_nodes_sampled": 161,
+          "baseline_dom_rs": {
+            "p50_ms": 3.32,
+            "p95_ms": 7.57,
+            "elements": 150,
+            "avg_bytes": 10485
+          },
+          "candidate_b_iso_weakmap": {
+            "p50_ms": 2.52,
+            "p95_ms": 3.46,
+            "elements": 150,
+            "full_bytes": 8930,
+            "steady_diff_bytes": 0
+          },
+          "candidate_c_native_ax": {
+            "p50_ms": 40.25,
+            "p95_ms": 62.29,
+            "elements": 200,
+            "raw_ax_nodes": 3166,
+            "full_bytes": 12895,
+            "steady_diff_bytes": 0
+          },
+          "stealth_audit": {
+            "webdriver": false,
+            "dom_station_refs": 0,
+            "beforeunload_guard": false,
+            "addEventListener_native": true
+          },
+          "runtime_enable_frames_sent": 0
+        },
+        {
+          "title": "Google Gemini",
+          "url": "https://gemini.google.com/app",
+          "oopif_sessions_attached": 0,
+          "oopif_ax_nodes_sampled": 0,
+          "baseline_dom_rs": {
+            "p50_ms": 1.22,
+            "p95_ms": 4.37,
+            "elements": 29,
+            "avg_bytes": 1245
+          },
+          "candidate_b_iso_weakmap": {
+            "p50_ms": 1.02,
+            "p95_ms": 2.36,
+            "elements": 29,
+            "full_bytes": 972,
+            "steady_diff_bytes": 0
+          },
+          "candidate_c_native_ax": {
+            "p50_ms": 7.33,
+            "p95_ms": 14.22,
+            "elements": 28,
+            "raw_ax_nodes": 414,
+            "full_bytes": 1019,
+            "steady_diff_bytes": 0
+          },
+          "stealth_audit": {
+            "webdriver": false,
+            "dom_station_refs": 0,
+            "beforeunload_guard": false,
+            "addEventListener_native": false
+          },
+          "runtime_enable_frames_sent": 0
+        }
+      ],
+      "shadow_iframe_trusted_test": {
+        "baseline_sees_open_shadow": false,
+        "baseline_sees_closed_shadow": false,
+        "baseline_sees_iframe": false,
+        "ax_sees_open_shadow": true,
+        "ax_sees_closed_shadow": true,
+        "ax_sees_iframe": false,
+        "js_click_isTrusted": false,
+        "cdp_input_isTrusted": true
+      }
+    }
+  },
+  "spike4_ram_blocking_bakeoff": {
+    "verdict": "PASS_NETWORK_BLOCKED_URLS",
+    "winner": "Native C++ Network.setBlockedURLs (11.5ms p50 load vs 27.2ms baseline & 19.5ms Fetch.enable; 0 CDP IPC round-trips) + Page.setWebLifecycleState('frozen') + 30s JSHeapUsedSize Target recycler. MV3 --load-extension FAILED in Chrome 158 (dnr_extension_loaded=false).",
+    "raw": {
+      "timestamp_utc": "2026-12-11T01:16:30Z",
+      "chrome": "158",
+      "modes": [
+        {
+          "mode": "baseline",
+          "tabs": 12,
+          "agent_tabs": 9,
+          "rss_mb": 1265.8,
+          "p50_load_ms": 27.2,
+          "p95_load_ms": 60.6,
+          "fetch_blocked_events": 0,
+          "dnr_extension_loaded_in_chrome158": null
+        },
+        {
+          "mode": "fetch_enable",
+          "tabs": 12,
+          "agent_tabs": 9,
+          "rss_mb": 1247.4,
+          "p50_load_ms": 19.5,
+          "p95_load_ms": 37.7,
+          "fetch_blocked_events": 242,
+          "dnr_extension_loaded_in_chrome158": null
+        },
+        {
+          "mode": "network_blocked_urls",
+          "tabs": 12,
+          "agent_tabs": 9,
+          "rss_mb": 1243.8,
+          "p50_load_ms": 11.5,
+          "p95_load_ms": 46.0,
+          "fetch_blocked_events": 0,
+          "dnr_extension_loaded_in_chrome158": null
+        },
+        {
+          "mode": "dnr_mv3",
+          "tabs": 12,
+          "agent_tabs": 9,
+          "rss_mb": 1266.7,
+          "p50_load_ms": 24.1,
+          "p95_load_ms": 45.2,
+          "fetch_blocked_events": 0,
+          "dnr_extension_loaded_in_chrome158": false
+        }
+      ]
+    }
+  }
+}

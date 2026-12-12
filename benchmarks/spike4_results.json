@@ -1,0 +1,46 @@
+{
+  "timestamp_utc": "2026-12-11T01:16:30Z",
+  "chrome": "158",
+  "modes": [
+    {
+      "mode": "baseline",
+      "tabs": 12,
+      "agent_tabs": 9,
+      "rss_mb": 1265.8,
+      "p50_load_ms": 27.2,
+      "p95_load_ms": 60.6,
+      "fetch_blocked_events": 0,
+      "dnr_extension_loaded_in_chrome158": null
+    },
+    {
+      "mode": "fetch_enable",
+      "tabs": 12,
+      "agent_tabs": 9,
+      "rss_mb": 1247.4,
+      "p50_load_ms": 19.5,
+      "p95_load_ms": 37.7,
+      "fetch_blocked_events": 242,
+      "dnr_extension_loaded_in_chrome158": null
+    },
+    {
+      "mode": "network_blocked_urls",
+      "tabs": 12,
+      "agent_tabs": 9,
+      "rss_mb": 1243.8,
+      "p50_load_ms": 11.5,
+      "p95_load_ms": 46.0,
+      "fetch_blocked_events": 0,
+      "dnr_extension_loaded_in_chrome158": null
+    },
+    {
+      "mode": "dnr_mv3",
+      "tabs": 12,
+      "agent_tabs": 9,
+      "rss_mb": 1266.7,
+      "p50_load_ms": 24.1,
+      "p95_load_ms": 45.2,
+      "fetch_blocked_events": 0,
+      "dnr_extension_loaded_in_chrome158": false
+    }
+  ]
+}

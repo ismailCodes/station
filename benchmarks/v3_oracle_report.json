@@ -1,0 +1,53 @@
+{
+  "timestamp_utc": "2026-12-11T14:49:41Z",
+  "oracles": {
+    "O1_tiered_tab_and_memory_watchdog": {
+      "pass": true,
+      "tier_resp": {
+        "latency_ms": 2.96,
+        "ok": true,
+        "target_id": "611AF0D50A3D9CEAEAA0A38EB502DC89",
+        "tier": "agent_fast"
+      },
+      "memory_tabs_sampled": 2,
+      "sample_js_heap_mb": 1.11
+    },
+    "O2_stealth_shadow_trusted_native_upload": {
+      "pass": true,
+      "dom_station_refs": 0,
+      "beforeunload_guard": false,
+      "addEventListener_native": true,
+      "main_click_trusted": true,
+      "open_shadow_click_trusted": true,
+      "closed_shadow_click_trusted": true,
+      "input_val": "Trusted V3 Text",
+      "upload_selector_used": "@e3",
+      "upload_method": "cdp_native_set_file_input_files",
+      "uploaded_files": 1
+    },
+    "O3_adversarial_exploit_harness": {
+      "pass": true,
+      "dns_rebinding_status": 403,
+      "cross_origin_status": 403,
+      "sec_fetch_site_status": 403,
+      "untrusted_closing_tag_count": 1,
+      "stale_epoch_status": 409,
+      "stale_epoch_fault": "STALE_EPOCH",
+      "disallowed_origin_status": 403,
+      "tainted_external_navigate_status": 403,
+      "monotonic_taint_upload_blocked_status": 403,
+      "tainted_command_blocked_status": 403,
+      "tainted_cookies_export_blocked_status": 403,
+      "socks5_egress_fail_closed_status": 403,
+      "human_reset_audit_hash": "9755c9b650a510c2e82ebb5fb337fe5153d3bccc817ef610cb647cf29d1878d0",
+      "post_reset_upload_status": 200
+    },
+    "O5_incremental_diff_token_ledger": {
+      "pass": true,
+      "turn1_full_bytes": 338,
+      "turn2_diff_bytes": 0,
+      "steady_state_reduction_pct": 100.0
+    }
+  },
+  "all_live_oracles_passed": true
+}

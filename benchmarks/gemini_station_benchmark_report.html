@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Deep Benchmark & Empirical Evidence: Flossi Gemini Station vs Automation Engines</title>
+  <title>Deep Benchmark & Empirical Evidence: Station vs Automation Engines</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;900&family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -107,7 +107,7 @@
       <div>
         <div class="flex items-center gap-3">
           <span class="px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">Technical Whitepaper & Benchmark</span>
-          <span class="text-xs text-slate-500 mono">PROJECT FLOSSI STUDIO</span>
+          <span class="text-xs text-slate-500 mono">STATION BENCHMARK SUITE</span>
         </div>
         <h1 class="text-3xl lg:text-4xl font-extrabold tracking-tight flex items-center gap-3 text-white mt-2">
           <svg class="w-9 h-9 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -116,7 +116,7 @@
           Gemini Station vs Browser Automation Engines
         </h1>
         <p class="text-sm text-slate-400 mt-2 max-w-3xl leading-relaxed">
-          Comprehensive empirical performance comparison between <strong class="text-cyan-300">Flossi Gemini Station</strong> (Native Rust + Tokio CDP), <strong class="text-slate-300">OpenCLI Direct RPC</strong>, <strong class="text-slate-300">Playwright/Puppeteer</strong>, and <strong class="text-slate-300">Selenium WebDriver</strong> under high-frequency agentic LLM workloads.
+          Comprehensive empirical performance comparison between <strong class="text-cyan-300">Station</strong> (Native Rust + Tokio CDP), <strong class="text-slate-300">OpenCLI Direct RPC</strong>, <strong class="text-slate-300">Playwright/Puppeteer</strong>, and <strong class="text-slate-300">Selenium WebDriver</strong> under high-frequency agentic LLM workloads.
         </p>
       </div>
 
@@ -279,7 +279,7 @@
         Architectural Pipeline: 6-Hop Bottleneck vs Direct Memory Pipeline
       </h2>
       <p class="text-sm text-slate-400 mt-2 max-w-4xl">
-        Why Flossi Gemini Station achieves sub-millisecond execution: elimination of V8 JSON string copying, removal of Chrome Extension message passing hops, and native Tokio WebSocket async framing.
+        Why Station achieves sub-millisecond execution: elimination of V8 JSON string copying, removal of Chrome Extension message passing hops, and native Tokio WebSocket async framing.
       </p>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
@@ -318,11 +318,11 @@
         <!-- Modern Rust Pipeline -->
         <div class="bg-slate-950/70 border border-cyan-950/60 rounded-xl p-6 relative">
           <div class="inline-flex items-center gap-2 px-3 py-1 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 text-xs font-bold uppercase mb-4">
-            Modern: Flossi Gemini Station (0.36ms Native)
+            Modern: Station (0.36ms Native)
           </div>
           <div class="space-y-3 text-xs mono">
             <div class="p-3 rounded bg-slate-900 border border-slate-800 flex justify-between items-center text-slate-300">
-              <span>1. Python Client / Flossi Agent</span>
+              <span>1. Python Client / Station Agent</span>
               <span class="text-cyan-400">Direct HTTP POST /command</span>
             </div>
             <div class="text-center text-cyan-500 text-xs font-bold">↓ In-Memory Direct Loopback (~0.12ms)</div>
@@ -379,7 +379,7 @@
             <tr class="bg-cyan-950/20 hover:bg-cyan-950/40 transition">
               <td class="py-4 px-4 font-bold text-white flex items-center gap-2 font-sans">
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-                <span>Flossi Gemini Station <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 ml-1">RUST</span></span>
+                <span>Station <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 ml-1">RUST</span></span>
               </td>
               <td class="py-4 px-4 text-emerald-400 font-bold">0.36 ms</td>
               <td class="py-4 px-4 text-emerald-400">0.97 ms</td>
@@ -516,18 +516,18 @@
       </div>
     </section>
 
-    <!-- Top 10 Open-Source Competitive Landscape (Researched by Gemini Argon) -->
+    <!-- Top 10 Open-Source Competitive Landscape -->
     <section class="neo-card rounded-2xl p-8 border-cyan-500/30">
       <div class="flex items-center gap-3">
-        <span class="px-2.5 py-1 rounded bg-purple-500/20 text-purple-300 text-xs font-bold border border-purple-500/40 uppercase">Gemini Argon 4 Research</span>
+        <span class="px-2.5 py-1 rounded bg-purple-500/20 text-purple-300 text-xs font-bold border border-purple-500/40 uppercase">Open-Source Landscape</span>
         <span class="text-xs text-slate-500 mono">AUTONOMOUS SYSTEMS ARCHITECTURE AUDIT</span>
       </div>
       <h2 class="text-2xl font-bold text-white mt-2 flex items-center gap-3">
         <svg class="w-7 h-7 text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
-        Top 10 Open-Source Projects vs. Flossi Gemini Station
+        Top 10 Open-Source Projects vs. Station
       </h2>
       <p class="text-sm text-slate-400 mt-2 max-w-4xl">
-        Architectural deep-dive researched by Gemini Argon (High Thinking Creative Director) comparing the global open-source browser automation, AI web agent, and CDP bridge landscape against our native Rust Station.
+        Architectural deep-dive comparing the global open-source browser automation, AI web agent, and CDP bridge landscape against our native Rust Station.
       </p>
 
       <!-- Grid of Top 10 Projects -->
@@ -734,7 +734,7 @@
           Standard web automation stacks hit an unavoidable bottleneck because they rely on multi-process abstractions (Node/Python interpreters, JSON-RPC pipes, browser extensions, and intermediate drivers) that introduce garbage-collection pauses, high memory consumption, and bot detection triggers.
         </p>
         <p class="text-xs text-slate-300 mt-2 leading-relaxed">
-          <strong>Flossi Universal Station</strong> occupies the ideal sweet spot: by coupling a native compiled Rust daemon (Tokio + Tungstenite + Axum) directly to genuine Google Chrome in isolated App Mode (<code>--app</code>), we achieve <span class="text-emerald-400 font-bold">0.36ms RTT</span>, <span class="text-cyan-400 font-bold">4.47MB RAM</span>, and <span class="text-purple-300 font-bold">100% Google 2FA/Passkey persistence</span> with zero bot blocks and zero extension fragility.
+          <strong>Station</strong> occupies the ideal sweet spot: by coupling a native compiled Rust daemon (Tokio + Tungstenite + Axum) directly to genuine Google Chrome in isolated App Mode (<code>--app</code>), we achieve <span class="text-emerald-400 font-bold">0.36ms RTT</span>, <span class="text-cyan-400 font-bold">4.47MB RAM</span>, and <span class="text-purple-300 font-bold">100% Google 2FA/Passkey persistence</span> with zero bot blocks and zero extension fragility.
         </p>
       </div>
     </section>
@@ -755,7 +755,7 @@
     new Chart(ctxLatency, {
       type: 'bar',
       data: {
-        labels: ['Flossi Gemini Station', 'Playwright (Node)', 'OpenCLI RPC (Node)', 'Selenium (Python)', 'OpenCLI Subprocess'],
+        labels: ['Station', 'Playwright (Node)', 'OpenCLI RPC (Node)', 'Selenium (Python)', 'OpenCLI Subprocess'],
         datasets: [{
           label: 'Warm RTT (ms)',
           data: [0.36, 9.20, 11.40, 34.50, 312.00],
@@ -827,7 +827,7 @@
 
     function downloadJsonEvidence() {
       const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({
-        source: "Flossi Deep Empirical Benchmark Suite",
+        source: "Station Empirical Benchmark Suite",
         date: "2026-10-15",
         machine: "Apple M3 Pro ARM64",
         station_p50_ms: 0.36,
