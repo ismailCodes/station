@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.station.evolve-tune</string>
+  <key>WorkingDirectory</key>
+  <string>__STATION_ROOT__</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>__HOME__</string>
+    <key>STATION_RECIPES_DIR</key>
+    <string>__STATION_ROOT__/recipes</string>
+  </dict>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__STATION_ROOT__/daemon/target/release/station</string>
+    <string>evolve</string>
+    <string>tune</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>StandardOutPath</key>
+  <string>__HOME__/.station/logs/evolve-tune.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>__HOME__/.station/logs/evolve-tune.err.log</string>
+</dict>
+</plist>

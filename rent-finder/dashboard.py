@@ -208,7 +208,7 @@ def set_status(db, source, id, status=None, note=None, now=None):
 
 # ---- background jobs -----------------------------------------------------------------------
 
-AGENT = "com.flossi.rent-watch"
+AGENT = os.environ.get("STATION_RENT_AGENT", "com.station.rent-watch")
 PLIST = os.path.expanduser("~/Library/LaunchAgents/%s.plist" % AGENT)
 
 
@@ -221,7 +221,7 @@ def browser_pids(cfg, run=subprocess.run):
     lit = lambda t: re.sub(r"[.^$*+?()\[\]{}|\\]", r"\\\g<0>", t)
     name, port = cmd[cmd.index("--profile-name") + 1], cmd[cmd.index("--cdp-port") + 1]
     patterns = ["^" + lit(" ".join(cmd)) + "( |$)",
-                r"MacOS/Google Chrome --.*user-data-dir=[^ ]*/\.flossi/profiles/%s .*remote-debugging-port=%s( |$)" % (lit(name), lit(port))]
+                r"MacOS/Google Chrome --.*user-data-dir=[^ ]*/\.(?:station|flossi)/profiles/%s .*remote-debugging-port=%s( |$)" % (lit(name), lit(port))]
     return [int(p) for pat in patterns for p in run(["pgrep", "-f", pat], capture_output=True, text=True).stdout.split()]
 
 
@@ -391,7 +391,7 @@ def test():
     now = datetime(2026, 11, 12, 12, 0)
     db = rw.open_db(":memory:")
     base = {"rooms": "1", "size": None, "seller": "PRIVATE", "text": ""}
-    rw.remember(db, dict(base, source="avito", id="1", title="Chambre", price=900, area="Casablanca, Sidi Bernoussi", phone="0655338580", url="https://a.ma/1"))
+    rw.remember(db, dict(base, source="avito", id="1", title="Chambre", price=900, area="Casablanca, Sidi Bernoussi", phone="0600000001", url="https://a.ma/1"))
     rw.remember(db, dict(base, source="avito", id="2", title="Chambre Maarif", price=1400, area="Casablanca, Maarif", phone="", url="javascript:alert(1)"))
     rw.remember(db, dict(base, source="mubawab", id="3", title="Chambre tram", price=1000, area="Bernoussi, Casablanca", phone="", url="https://m.ma/3"))
     rw.remember(db, dict(base, source="facebook", id="4", title="Coloc à Maârif 1200 dh", price=1200, area="Groupe Coloc", phone="", url="https://f.b/4", text="Coloc à Maârif 1200 dh"))
@@ -405,7 +405,7 @@ def test():
     assert [a["id"] for a in s["listings"]] == ["4", "2", "1", "3"]          # near Abdelmoumen beats cheaper but far
     assert by_id["1"]["score"] == 10 + 25 + 10 + 5 and by_id["2"]["score"] == 60 + 0 + 0 + 5
     assert by_id["1"]["district"] == by_id["3"]["district"] == "Bernoussi" and by_id["4"]["district"] == "Maarif"
-    assert by_id["1"]["wa"].startswith("https://wa.me/212655338580?") and by_id["2"]["wa"] is None
+    assert by_id["1"]["wa"].startswith("https://wa.me/212600000001?") and by_id["2"]["wa"] is None
     assert by_id["2"]["url"] == "" and by_id["1"]["url"] == "https://a.ma/1"  # a scripted link never reaches the page
     assert by_id["4"]["near"] and not by_id["1"]["near"] and not by_id["3"]["live"]
     stricter = snapshot(dict(cfg, want=dict(cfg["want"], exclude_words=["chambre maarif"])), db, now)

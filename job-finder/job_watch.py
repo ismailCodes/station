@@ -14,7 +14,11 @@ from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATION = os.environ.get("STATION_URL", "http://127.0.0.1:19826")
-DEFAULT_DB = os.path.expanduser("~/.flossi/agent_home/memory/findings.db")
+DEFAULT_DB = os.environ.get("STATION_FINDINGS_DB") or (
+    os.path.expanduser("~/.station/findings.db")
+    if os.path.exists(os.path.expanduser("~/.station/findings.db"))
+    else os.path.expanduser("~/.flossi/agent_home/memory/findings.db")
+)
 
 # Universal multi-board JS extractor executed inside Chrome over CDP.
 EXTRACT_JOBS_JS = r"""(() => {
@@ -177,8 +181,15 @@ def upsert_finding(db, row):
     return is_new
 
 
+def resolve_token_path():
+    if os.environ.get("STATION_TOKEN_FILE"):
+        return os.environ["STATION_TOKEN_FILE"]
+    primary = os.path.expanduser("~/.station/station.token")
+    return primary if os.path.exists(primary) else os.path.expanduser("~/.flossi/station.token")
+
+
 def station_post(path, body):
-    tok_path = os.environ.get("STATION_TOKEN_FILE", os.path.expanduser("~/.flossi/station.token"))
+    tok_path = resolve_token_path()
     token = open(tok_path).read().strip()
     req = urllib.request.Request(
         STATION + path,
@@ -194,6 +205,10 @@ def scan_board(source, category, url, want, db):
     if not created.get("ok"):
         raise RuntimeError(created.get("error") or "Failed to open background tab")
     tab_id = created["tab"]["id"]
+    try:
+        station_post("/tabs/tier", {"target_id": tab_id, "tier": "agent_fast"})
+    except Exception:
+        pass
     added = 0
     kept = 0
     try:

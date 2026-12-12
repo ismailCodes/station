@@ -98,8 +98,15 @@ SOURCES = (("avito", "avito_searches", AVITO_JS, False),
 
 # ---- station -------------------------------------------------------------------------------
 
+def resolve_token_path():
+    if os.environ.get("STATION_TOKEN_FILE"):
+        return os.environ["STATION_TOKEN_FILE"]
+    primary = os.path.expanduser("~/.station/station.token")
+    return primary if os.path.exists(primary) else os.path.expanduser("~/.flossi/station.token")
+
+
 def station(path, body=None):
-    token = open(os.path.expanduser("~/.flossi/station.token")).read().strip()
+    token = open(resolve_token_path()).read().strip()
     req = urllib.request.Request(STATION + path, data=None if body is None else json.dumps(body).encode(),
                                  headers={"X-Station-Token": token, "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:
@@ -160,6 +167,10 @@ def read_page(url, js, main_tab=False):
         if not made.get("ok"):
             raise RuntimeError("could not open a tab: %s" % made.get("error"))
         tab_id = made["data"]["result"]["targetId"]
+        try:
+            station("/tabs/tier", {"target_id": tab_id, "tier": "agent_fast"})
+        except Exception:
+            pass
         command["session"] = mark
     try:
         last = "no answer"
@@ -490,7 +501,7 @@ def main():
 
 def test():
     ad = {"id": "1", "source": "avito", "title": "Appartement meublé", "text": "Maârif, sans vis-à-vis", "price": 5200,
-          "area": "Casablanca, Maârif Extension", "rooms": "2", "size": 80, "phone": "06 55-33 85 80", "seller": "PRIVATE",
+          "area": "Casablanca, Maârif Extension", "rooms": "2", "size": 80, "phone": "06 00-00 00 01", "seller": "PRIVATE",
           "url": "https://a.ma/x?a=1&b=2"}
     assert PRICE.search("parking7500dhwtsp 0600").group(1) == "7500" and not PRICE.search("0612345678 madame")
     flat = {"title": "", "text": "Appartement 3 chambres meublé", "loose": True, "price": None}
@@ -519,7 +530,7 @@ def test():
     assert not matches(dict(ad, seller="STORE"), {"private_only": True})
     assert not matches(dict(ad, price=None), {"price_max": 9000})
     assert not matches(dict(ad, rooms=None), {"rooms_min": 1})
-    assert wa_link(ad["phone"], "Bonjour à vous") == "https://wa.me/212655338580?text=Bonjour%20%C3%A0%20vous"
+    assert wa_link(ad["phone"], "Bonjour à vous") == "https://wa.me/212600000001?text=Bonjour%20%C3%A0%20vous"
     assert wa_link("+212 7 00 00 00 00", "x").startswith("https://wa.me/212700000000?")
     assert wa_link("0522123456", "x") is None and wa_link("", "x") is None
     assert money(12500) == "12 500 DH"
@@ -531,9 +542,9 @@ def test():
     assert search_url("facebook", "https://www.facebook.com/groups/123/", {}) == "https://www.facebook.com/groups/123/?sorting_setting=CHRONOLOGICAL"
     assert search_url("avito", "https://a.ma/x", {"price_max": 1}) == "https://a.ma/x"
 
-    post = finish("facebook", {"text": "Studio à louer Maârif\nPrix 4 500 dh/mois, tél +212 6 61-22.33 44", "area": "Location Casa", "url": "https://www.facebook.com/groups/1/posts/2/"})
-    assert (post["price"], post["phone"], post["title"]) == (4500, "+212 6 61-22.33 44", "Studio à louer Maârif")
-    assert wa_link(post["phone"], "x").startswith("https://wa.me/212661223344?")
+    post = finish("facebook", {"text": "Studio à louer Maârif\nPrix 4 500 dh/mois, tél +212 6 00-00.00 02", "area": "Location Casa", "url": "https://www.facebook.com/groups/1/posts/2/"})
+    assert (post["price"], post["phone"], post["title"]) == (4500, "+212 6 00-00.00 02", "Studio à louer Maârif")
+    assert wa_link(post["phone"], "x").startswith("https://wa.me/212600000002?")
     long_post = finish("facebook", dict(post, text=post["text"] * 3))
     assert finish("facebook", dict(post, text=post["text"] * 3 + " ...suite"))["id"] == long_post["id"]  # same opening, same post
     assert long_post["id"] != post["id"]
